@@ -345,3 +345,19 @@ test('direction: overlapping same-direction contours are not holes (no false war
   assert.equal(wrongDirectionCount([a, b, holeCw]), 0);
   assert.equal(wrongDirectionCount([a, b, hole]), 1);
 });
+
+test('direction: contours that only touch at edges or corners are not holes (checkerboard, like DejaVu shade)', () => {
+  const cells = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if ((r + c) % 2 === 0) cells.push(rectAt(`k${r}${c}`, c * 100, r * 100, c * 100 + 100, r * 100 + 100));
+  assert.equal(wrongDirectionCount(cells), 0); // تلامس الزوايا
+  // ألواح متجاورة بحافة مشتركة كاملة وجزئية
+  const row = [rectAt('r1', 0, 0, 100, 100), rectAt('r2', 100, 0, 200, 100), rectAt('r3', 200, 0, 300, 50), rectAt('r4', 100, 100, 200, 200), rectAt('r5', 0, 100, 50, 200)];
+  assert.equal(wrongDirectionCount(row), 0);
+  // ثقب حقيقي يلمس حافة الخارجي من الداخل يبقى ثقباً
+  const outer = rectAt('o', 0, 0, 300, 300);
+  const touchingHole = rectAt('h', 0, 100, 100, 200);
+  assert.equal(containmentDepth([outer, touchingHole], touchingHole), 1);
+  assert.equal(wrongDirectionCount([outer, touchingHole]), 1);
+  // مسار مطابق تماماً لآخر ليس داخله
+  assert.equal(containmentDepth([rectAt('x', 0, 0, 100, 100), rectAt('y', 0, 0, 100, 100)], rectAt('y', 0, 0, 100, 100)), 0);
+});

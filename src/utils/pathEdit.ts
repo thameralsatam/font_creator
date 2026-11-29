@@ -835,18 +835,35 @@ function polygonsCross(p: Vec[], q: Vec[]): boolean {
   return false;
 }
 
+/** بعد النقطة p عن أقرب مقطع من المضلع (للتمييز بين الداخل الحقيقي وملامسة الحد). */
+function distToPolygon(p: Vec, poly: Vec[]): number {
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], b = poly[i];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+  }
+  return best;
+}
+
 /**
  * عدد المسارات المغلقة الأخرى التي تحتوي هذا المسار احتواءً كاملاً. 0 = خارجي، 1 = ثقب، وهكذا.
- * المسار الذي يقطع حدّ مسار آخر (تداخل) لا يُعدّ محتوى فيه: التداخل مشروع ويحتفظ بالاتجاه نفسه.
+ * - المسار الذي يقطع حدّ مسار آخر (تداخل) لا يُعدّ محتوى فيه: التداخل مشروع ويحتفظ بالاتجاه نفسه.
+ * - ملامسة الحد (حافة أو زاوية مشتركة) ليست احتواءً: نختبر نقطة من المسار ليست على حد الآخر.
  */
 export function containmentDepth(contours: Contour[], c: Contour): number {
   if (c.nodes.length === 0) return 0;
-  const probe = { x: c.nodes[0].x, y: c.nodes[0].y };
   const mine = flattenContour(c);
+  const probes: Vec[] = [...mine];
+  for (let i = 0, j = mine.length - 1; i < mine.length; j = i++) probes.push({ x: (mine[j].x + mine[i].x) / 2, y: (mine[j].y + mine[i].y) / 2 });
   let d = 0;
   for (const o of contours) {
     if (o.id === c.id || !o.closed || o.nodes.length < 3) continue;
     const poly = flattenContour(o);
+    const probe = probes.find((q) => distToPolygon(q, poly) > 1e-6);
+    if (!probe) continue; // كل نقاطه على حد الآخر (مطابق له): ليس داخله
     if (pointInPolygon(probe, poly) && !polygonsCross(mine, poly)) d++;
   }
   return d;
