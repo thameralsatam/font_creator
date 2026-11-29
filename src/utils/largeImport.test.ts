@@ -92,18 +92,31 @@ test('محرف بإحداثيات خارج المدى يرفض الخط كامل
 /** مستطيل الحبر الدقيق مع تجاهل المسارات ذات النقطة الواحدة (لا ترسم شيئاً، والمحرر يُسقطها عمداً). */
 function inkBox(g: OpenType.Glyph, upm: number) {
   const cmds = g.getPath(0, 0, upm).commands;
-  const kept = new ot.Path();
+  const kept: typeof cmds = [];
   let sub: typeof cmds = [];
   const flush = () => {
     const pts = sub.filter((c) => c.type !== 'Z').map((c) => c as { x: number; y: number });
-    if (pts.some((c) => c.x !== pts[0].x || c.y !== pts[0].y)) kept.commands.push(...sub);
+    if (pts.some((c) => c.x !== pts[0].x || c.y !== pts[0].y)) kept.push(...sub);
     sub = [];
   };
   for (const c of cmds) { if (c.type === 'M') flush(); sub.push(c); }
   flush();
-  if (!kept.commands.length) return null;
-  const bb = kept.getBoundingBox();
-  return [bb.x1, bb.y1, bb.x2, bb.y2];
+  if (!kept.length) return null;
+  // حدود دقيقة بأخذ عينات من المنحنيات (حدود opentype.js تقريبية للمنحنيات)
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  const add = (x: number, y: number) => { box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y); };
+  let cx = 0, cy = 0;
+  for (const c of kept) {
+    if (c.type === 'M' || c.type === 'L') { cx = c.x; cy = c.y; add(cx, cy); }
+    else if (c.type === 'Q') {
+      for (let i = 1; i <= 32; i++) { const t = i / 32, u = 1 - t; add(u * u * cx + 2 * u * t * c.x1 + t * t * c.x, u * u * cy + 2 * u * t * c.y1 + t * t * c.y); }
+      cx = c.x; cy = c.y;
+    } else if (c.type === 'C') {
+      for (let i = 1; i <= 32; i++) { const t = i / 32, u = 1 - t; add(u ** 3 * cx + 3 * u * u * t * c.x1 + 3 * u * t * t * c.x2 + t ** 3 * c.x, u ** 3 * cy + 3 * u * u * t * c.y1 + 3 * u * t * t * c.y2 + t ** 3 * c.y); }
+      cx = c.x; cy = c.y;
+    }
+  }
+  return box;
 }
 
 const DEJAVU = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
@@ -116,7 +129,6 @@ test('DejaVu Sans الحقيقي: كل المحارف، نفس خريطة الر
   assert.ok(nonEmpty(a) > 6000);
   const out = ot.parse(toAB((await buildFontBuffer(r.project)) as unknown as Buffer));
   assert.equal(out.glyphs.length, a.glyphs.length, 'عدد الخانات');
-  const drifted: string[] = [];
   for (let i = 0; i < a.glyphs.length; i++) {
     const ga = a.glyphs.get(i), gb = out.glyphs.get(i);
     assert.equal(gb.unicode || 0, ga.unicode || 0, `رمز الخانة ${i} (${ga.name})`);
@@ -125,10 +137,7 @@ test('DejaVu Sans الحقيقي: كل المحارف، نفس خريطة الر
     assert.equal(!!ba, !!bb, `وجود رسم الخانة ${i} (${ga.name})`);
     if (ba && bb) {
       const d = Math.max(...ba.map((v, k) => Math.abs(v - bb[k])));
-      assert.ok(d <= 12, `رسم الخانة ${i} (${ga.name}) انحرف ${d.toFixed(1)} وحدة`);
-      if (d > 1.5) drifted.push(ga.name);
+      assert.ok(d <= 1.5, `رسم الخانة ${i} (${ga.name}) انحرف ${d.toFixed(2)} وحدة`);
     }
   }
-  // انحراف طفيف (حتى 12 وحدة من 2048) في عدد ضئيل جداً من المحارف الغريبة (تيفيناغ ونطاق خاص) موثّق؛ والبقية مطابقة
-  assert.ok(drifted.length <= 10, `محارف منحرفة: ${drifted.join(',')}`);
 });

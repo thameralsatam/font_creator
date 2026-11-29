@@ -821,14 +821,33 @@ export function isCounterClockwise(c: Contour): boolean {
   return signedArea(c) > 0;
 }
 
-/** عدد المسارات المغلقة الأخرى التي تحتوي هذا المسار. 0 = خارجي، 1 = ثقب، وهكذا. */
+/** هل يتقاطع حدّا المضلعين (مقطع من الأول يقطع مقطعاً من الثاني تقاطعاً حقيقياً)؟ */
+function polygonsCross(p: Vec[], q: Vec[]): boolean {
+  const cross = (o: Vec, a: Vec, b: Vec) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const a = p[j], b = p[i];
+    for (let k = 0, l = q.length - 1; k < q.length; l = k++) {
+      const c = q[l], d = q[k];
+      const d1 = cross(a, b, c), d2 = cross(a, b, d), d3 = cross(c, d, a), d4 = cross(c, d, b);
+      if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * عدد المسارات المغلقة الأخرى التي تحتوي هذا المسار احتواءً كاملاً. 0 = خارجي، 1 = ثقب، وهكذا.
+ * المسار الذي يقطع حدّ مسار آخر (تداخل) لا يُعدّ محتوى فيه: التداخل مشروع ويحتفظ بالاتجاه نفسه.
+ */
 export function containmentDepth(contours: Contour[], c: Contour): number {
   if (c.nodes.length === 0) return 0;
   const probe = { x: c.nodes[0].x, y: c.nodes[0].y };
+  const mine = flattenContour(c);
   let d = 0;
   for (const o of contours) {
     if (o.id === c.id || !o.closed || o.nodes.length < 3) continue;
-    if (pointInPolygon(probe, flattenContour(o))) d++;
+    const poly = flattenContour(o);
+    if (pointInPolygon(probe, poly) && !polygonsCross(mine, poly)) d++;
   }
   return d;
 }
