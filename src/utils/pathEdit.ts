@@ -807,14 +807,17 @@ export function boundsOfTouched(contours: Contour[], ids: ReadonlySet<string>): 
   return boundsOf(touched);
 }
 
-/** المساحة الموقّعة: موجبة = عكس عقارب الساعة (والمحور الرأسي للأعلى). */
-export function signedArea(c: Contour): number {
-  const p = flattenContour(c);
+function polySignedArea(p: Vec[]): number {
   let a = 0;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     a += p[j].x * p[i].y - p[i].x * p[j].y;
   }
   return a / 2;
+}
+
+/** المساحة الموقّعة: موجبة = عكس عقارب الساعة (والمحور الرأسي للأعلى). */
+export function signedArea(c: Contour): number {
+  return polySignedArea(flattenContour(c));
 }
 
 export function isCounterClockwise(c: Contour): boolean {
@@ -826,16 +829,25 @@ function polygonsCross(p: Vec[], q: Vec[]): boolean {
   const cross = (o: Vec, a: Vec, b: Vec) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
     const a = p[j], b = p[i];
+    const ax1 = a.x < b.x ? a.x : b.x;
+    const ax2 = a.x > b.x ? a.x : b.x;
+    const ay1 = a.y < b.y ? a.y : b.y;
+    const ay2 = a.y > b.y ? a.y : b.y;
     for (let k = 0, l = q.length - 1; k < q.length; l = k++) {
       const c = q[l], d = q[k];
-      const d1 = cross(a, b, c), d2 = cross(a, b, d), d3 = cross(c, d, a), d4 = cross(c, d, b);
-      if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
+      if ((c.x < ax1 && d.x < ax1) || (c.x > ax2 && d.x > ax2) || (c.y < ay1 && d.y < ay1) || (c.y > ay2 && d.y > ay2)) continue;
+      const d1 = cross(a, b, c), d2 = cross(a, b, d);
+      if (!((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0))) continue;
+      const d3 = cross(c, d, a), d4 = cross(c, d, b);
+      if ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)) return true;
     }
   }
   return false;
 }
 
-function pointsBox(pts: Vec[]) {
+type PolyBox = { xMin: number; yMin: number; xMax: number; yMax: number };
+
+function pointsBox(pts: Vec[]): PolyBox {
   let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
   for (const p of pts) {
     if (p.x < xMin) xMin = p.x;
@@ -846,18 +858,48 @@ function pointsBox(pts: Vec[]) {
   return { xMin, yMin, xMax, yMax };
 }
 
-/** بعد النقطة p عن أقرب مقطع من المضلع (للتمييز بين الداخل الحقيقي وملامسة الحد). */
-function distToPolygon(p: Vec, poly: Vec[]): number {
-  let best = Infinity;
+/** هل تقع النقطة p على بعد <= eps من أحد مقاطع المضلع (مكافئة لـ distToPolygon(p, poly) <= eps)؟ */
+function nearPolygon(p: Vec, poly: Vec[], eps: number): boolean {
+  const pad = eps + 1e-9;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[j], b = poly[i];
+    if (p.x < (a.x < b.x ? a.x : b.x) - pad || p.x > (a.x > b.x ? a.x : b.x) + pad) continue;
+    if (p.y < (a.y < b.y ? a.y : b.y) - pad || p.y > (a.y > b.y ? a.y : b.y) + pad) continue;
     const dx = b.x - a.x, dy = b.y - a.y;
     const len2 = dx * dx + dy * dy;
     const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
-    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+    if (Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)) <= eps) return true;
   }
-  return best;
+  return false;
 }
+
+/** نقاط الاختبار: كل النقاط، ثم ثلاث نقاط على كل مقطع طويل (ليلتقط تماساً يمرّ إلى الخارج بين نقطتين على الحد). */
+function buildProbes(mine: Vec[], box: PolyBox): Vec[] {
+  const longEdge = Math.hypot(box.xMax - box.xMin, box.yMax - box.yMin) / 20;
+  const longEdge2 = longEdge * longEdge;
+  const probes: Vec[] = [...mine];
+  for (let i = 0, j = mine.length - 1; i < mine.length; j = i++) {
+    const dx = mine[i].x - mine[j].x;
+    const dy = mine[i].y - mine[j].y;
+    if (dx * dx + dy * dy <= longEdge2) continue;
+    for (const t of [0.25, 0.5, 0.75]) probes.push({ x: mine[j].x + dx * t, y: mine[j].y + dy * t });
+  }
+  return probes;
+}
+
+function polygonContains(mine: Vec[], probes: Vec[], poly: Vec[]): boolean {
+  // داخل الآخر فقط إن كانت كل نقاطه التي ليست على حدّه داخله، وواحدة منها على الأقل فعلاً (المطابق تماماً ليس داخله)
+  let strictlyInside = false;
+  for (const q of probes) {
+    if (nearPolygon(q, poly, 1e-6)) continue;
+    if (pointInPolygon(q, poly)) strictlyInside = true;
+    else return false;
+  }
+  return strictlyInside && !polygonsCross(mine, poly);
+}
+
+const boxFits = (box: PolyBox, ob: PolyBox): boolean =>
+  !(box.xMin < ob.xMin - 1e-6 || box.xMax > ob.xMax + 1e-6 || box.yMin < ob.yMin - 1e-6 || box.yMax > ob.yMax + 1e-6);
 
 /**
  * عدد المسارات المغلقة الأخرى التي تحتوي هذا المسار احتواءً كاملاً. 0 = خارجي، 1 = ثقب، وهكذا.
@@ -868,48 +910,63 @@ export function containmentDepth(contours: Contour[], c: Contour): number {
   if (c.nodes.length === 0) return 0;
   const mine = flattenContour(c);
   const box = pointsBox(mine);
-  // نقاط الاختبار: كل النقاط، ثم ثلاث نقاط على كل مقطع طويل (ليلتقط تماساً يمرّ إلى الخارج بين نقطتين على الحد)
-  const longEdge = Math.hypot(box.xMax - box.xMin, box.yMax - box.yMin) / 20;
-  const probes: Vec[] = [...mine];
-  for (let i = 0, j = mine.length - 1; i < mine.length; j = i++) {
-    if (Math.hypot(mine[i].x - mine[j].x, mine[i].y - mine[j].y) <= longEdge) continue;
-    for (const t of [0.25, 0.5, 0.75]) probes.push({ x: mine[j].x + (mine[i].x - mine[j].x) * t, y: mine[j].y + (mine[i].y - mine[j].y) * t });
-  }
+  let probes: Vec[] | null = null;
   let d = 0;
   for (const o of contours) {
     if (o.id === c.id || !o.closed || o.nodes.length < 3) continue;
     const poly = flattenContour(o);
     const ob = pointsBox(poly);
-    if (box.xMin < ob.xMin - 1e-6 || box.xMax > ob.xMax + 1e-6 || box.yMin < ob.yMin - 1e-6 || box.yMax > ob.yMax + 1e-6) continue; // يخرج من صندوقه: ليس داخله
-    // داخل الآخر فقط إن كانت كل نقاطه التي ليست على حدّه داخله، وواحدة منها على الأقل فعلاً (المطابق تماماً ليس داخله)
-    let strictlyInside = false;
-    let outside = false;
-    for (const q of probes) {
-      if (distToPolygon(q, poly) <= 1e-6) continue;
-      if (pointInPolygon(q, poly)) strictlyInside = true;
-      else {
-        outside = true;
-        break;
-      }
-    }
-    if (strictlyInside && !outside && !polygonsCross(mine, poly)) d++;
+    if (!boxFits(box, ob)) continue; // يخرج من صندوقه: ليس داخله
+    probes ??= buildProbes(mine, box);
+    if (polygonContains(mine, probes, poly)) d++;
   }
   return d;
 }
 
 /** الاتجاه الصحيح: الخارجي عكس عقارب الساعة والثقوب مع عقاربها. يعيد المصفوفة نفسها إن كان كله صحيحاً. */
 export function fixDirections(contours: Contour[]): Contour[] {
+  const closedIndices: number[] = [];
+  for (let i = 0; i < contours.length; i++) {
+    const c = contours[i];
+    if (c.closed && c.nodes.length >= 3) closedIndices.push(i);
+  }
+  if (closedIndices.length === 0) return contours;
+
+  const polys = closedIndices.map((i) => flattenContour(contours[i]));
+  const areas = polys.map(polySignedArea);
+  const boxes = closedIndices.length > 1 ? polys.map(pointsBox) : null;
+
   let changed = false;
-  const out = contours.map((c) => {
-    if (!c.closed || c.nodes.length < 3) return c;
-    const area = signedArea(c);
-    if (area === 0) return c;
-    const wantCcw = containmentDepth(contours, c) % 2 === 0;
-    if (area > 0 === wantCcw) return c;
-    changed = true;
-    return reverseContour(c);
-  });
-  return changed ? out : contours;
+  let out: Contour[] | null = null;
+
+  for (let aIdx = 0; aIdx < closedIndices.length; aIdx++) {
+    const origIdx = closedIndices[aIdx];
+    const c = contours[origIdx];
+    const area = areas[aIdx];
+    if (area === 0) continue;
+
+    let depth = 0;
+    if (boxes) {
+      const mine = polys[aIdx];
+      const box = boxes[aIdx];
+      let probes: Vec[] | null = null;
+      for (let bIdx = 0; bIdx < closedIndices.length; bIdx++) {
+        if (bIdx === aIdx) continue;
+        if (contours[closedIndices[bIdx]].id === c.id) continue;
+        if (!boxFits(box, boxes[bIdx])) continue;
+        probes ??= buildProbes(mine, box);
+        if (polygonContains(mine, probes, polys[bIdx])) depth++;
+      }
+    }
+
+    const wantCcw = depth % 2 === 0;
+    if ((area > 0) !== wantCcw) {
+      if (!out) out = [...contours];
+      changed = true;
+      out[origIdx] = reverseContour(c);
+    }
+  }
+  return changed ? out! : contours;
 }
 
 /** كم مساراً مغلقاً اتجاهه خطأ. */

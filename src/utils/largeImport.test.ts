@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import * as OpenType from 'opentype.js';
-import { buildFontBuffer, importFontBuffer } from './fontBuild';
+import { buildFontBuffer, buildUnicodeCmap, importFontBuffer } from './fontBuild';
+import { createGlyph, createProject } from './fontLogic';
+import { injectTables, readRawTable, featureTags } from './gpos';
+import { containmentDepth, fixDirections, reverseContour, signedArea } from './pathEdit';
+import type { Contour } from '../types/font';
 
 /* خطوط كبيرة: لا قصّ صامت. إما استيراد كامل بكل المحارف، وإما رفض كامل بلا مشروع ناقص. */
 
@@ -31,6 +35,100 @@ function syntheticFont(n: number, tweak?: (i: number, p: OpenType.Path) => OpenT
   const f = new ot.Font({ familyName: 'Big', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200, glyphs });
   return f.toArrayBuffer();
 }
+
+/** منشئ SFNT سريع للخطوط الضخمة (>20000 محرف) يتجاوز بطء opentype.js عند توليد عينات الاختبار. */
+function fastSyntheticTtf(n: number): ArrayBuffer {
+  const total = n + 1;
+  const glyphs: Array<{ unicode?: number }> = [{}];
+  for (let i = 0; i < n; i++) {
+    glyphs.push({ unicode: i < 0x600 ? 0x100 + i : 0x20000 + i });
+  }
+  const cmap = buildUnicodeCmap(glyphs);
+
+  const head = new Uint8Array(54);
+  const hdv = new DataView(head.buffer);
+  hdv.setUint32(0, 0x00010000);
+  hdv.setUint32(4, 0x00010000);
+  hdv.setUint32(12, 0x5f0f3cf5);
+  hdv.setUint16(16, 3);
+  hdv.setUint16(18, 1000);
+  hdv.setInt16(36, 0);
+  hdv.setInt16(38, 0);
+  hdv.setInt16(40, 500);
+  hdv.setInt16(42, 600);
+  hdv.setUint16(46, 8);
+  hdv.setUint16(50, 1); // long loca
+
+  const hhea = new Uint8Array(36);
+  const hhdv = new DataView(hhea.buffer);
+  hhdv.setUint32(0, 0x00010000);
+  hhdv.setInt16(4, 800);
+  hhdv.setInt16(6, -200);
+  hhdv.setUint16(10, 500);
+  hhdv.setUint16(34, total);
+
+  const maxp = new Uint8Array(32);
+  const mdv = new DataView(maxp.buffer);
+  mdv.setUint32(0, 0x00010000);
+  mdv.setUint16(4, total);
+
+  const os2 = new Uint8Array(86);
+  const odv = new DataView(os2.buffer);
+  odv.setUint16(0, 1);
+  odv.setInt16(2, 500);
+  odv.setUint16(4, 400);
+  odv.setUint16(6, 5);
+  odv.setUint16(62, 0x100);
+  odv.setUint16(64, 0xffff);
+  odv.setInt16(68, 800);
+  odv.setInt16(70, -200);
+  odv.setUint16(74, 800);
+  odv.setUint16(76, 200);
+
+  const hmtx = new Uint8Array(4 * total);
+  const mtdv = new DataView(hmtx.buffer);
+  for (let i = 0; i < total; i++) mtdv.setUint16(i * 4, 500);
+
+  const loca = new Uint8Array(4 * (total + 1));
+  const glyf = new Uint8Array(4);
+
+  // name table: platform=3, encoding=1, lang=0x409, nameID 1 ("Huge") & 2 ("Regular")
+  const strBytes = [0, 72, 0, 117, 0, 103, 0, 101, 0, 82, 0, 101, 0, 103, 0, 117, 0, 108, 0, 97, 0, 114];
+  const name = new Uint8Array(6 + 2 * 12 + strBytes.length);
+  const ndv = new DataView(name.buffer);
+  ndv.setUint16(2, 2);
+  ndv.setUint16(4, 6 + 24);
+  const recs: Array<[number, number, number]> = [[1, 8, 0], [2, 14, 8]];
+  recs.forEach(([id, len, off], idx) => {
+    const r = 6 + idx * 12;
+    ndv.setUint16(r, 3);
+    ndv.setUint16(r + 2, 1);
+    ndv.setUint16(r + 4, 0x409);
+    ndv.setUint16(r + 6, id);
+    ndv.setUint16(r + 8, len);
+    ndv.setUint16(r + 10, off);
+  });
+  name.set(strBytes, 6 + 24);
+
+  const post = new Uint8Array(32);
+  new DataView(post.buffer).setUint32(0, 0x00030000);
+
+  const base = new Uint8Array(12);
+  new DataView(base.buffer).setUint32(0, 0x00010000);
+  return injectTables(base.buffer, {
+    head,
+    hhea,
+    maxp,
+    'OS/2': os2,
+    hmtx,
+    loca,
+    glyf,
+    cmap,
+    name,
+    post,
+  });
+}
+
 const rawInfo = (buf: ArrayBuffer) => {
   const f = ot.parse(buf);
   const out = new Map<string, { w: number; bb: number[]; cp: number | undefined }>();
@@ -71,9 +169,14 @@ test('محرف معقد فوق حد التحرير (400 نقطة) لكن ضمن 
   assert.ok(r.project.glyphs[2].contours.reduce((s, c) => s + c.nodes.length, 0) > 400);
 });
 
-test('تجاوز عدد المحارف الأقصى يرفض الاستيراد كاملاً', async () => {
-  const src = syntheticFont(20000 + 1);
-  await assert.rejects(() => importFontBuffer(src, 'huge.otf'), (e: Error) => e.message.includes('رُفض الاستيراد كاملاً') && e.message.includes(String(20000)));
+test('تجاوز عدد المحارف الأقصى يرفض الاستيراد كاملاً بسرعة', async () => {
+  const t0 = performance.now();
+  const src = fastSyntheticTtf(20000 + 1);
+  const genMs = performance.now() - t0;
+  assert.ok(genMs < 2000, `توليد الخط الاصطناعي استغرق وقتاً طويلاً: ${genMs.toFixed(0)} ms`);
+  const parsed = ot.parse(src);
+  assert.equal(parsed.glyphs.length, 20002);
+  await assert.rejects(() => importFontBuffer(src, 'huge.ttf'), (e: Error) => e.message.includes('رُفض الاستيراد كاملاً') && e.message.includes(String(20000)));
 });
 
 test('محرف واحد يتجاوز حد النقاط يرفض الخط كاملاً بلا مشروع ناقص', async () => {
@@ -87,6 +190,153 @@ test('محرف بإحداثيات خارج المدى يرفض الخط كامل
     const q = new ot.Path(); q.moveTo(-5000, 0); q.lineTo(100, 0); q.lineTo(100, 100); q.close(); return q;
   });
   await assert.rejects(() => importFontBuffer(src, 'x.otf'), (e: Error) => e.message.includes('رُفض الاستيراد كاملاً') && e.message.includes('g3'));
+});
+
+test('buildUnicodeCmap: Format 4 وFormat 12 والنطاقات المتصلة والرموز خارج BMP وتجاوز سعة Format 4', () => {
+  // 1) خالٍ من الرموز: يخرج جدول Format 4 صالحاً بمقطع النهاية فقط
+  const emptyCmap = buildUnicodeCmap([{ unicode: 0 }]);
+  const edv = new DataView(emptyCmap.buffer);
+  assert.equal(edv.getUint16(2), 1);
+  assert.equal(edv.getUint16(12), 4);
+  assert.equal(edv.getUint16(18), 2); // segCountX2 = 2
+
+  // 2) نطاق متصل في BMP + فجوة + رمز مكرر + خارج BMP
+  const mixed = buildUnicodeCmap([
+    { unicode: 0 },
+    { unicode: 0x0041 }, // gid 1 -> run A..C
+    { unicode: 0x0042 }, // gid 2
+    { unicode: 0x0043 }, // gid 3
+    { unicode: 0x0628 }, // gid 4 (باء)
+    { unicode: 0x0628 }, // gid 5 (مكرر، آخر محرف يكسب بلا تداخل)
+    { unicode: 0x1f600 }, // gid 6 (خارج BMP)
+    { unicode: 0x20000 }, // gid 7
+    { unicode: 0x20001 }, // gid 8 (متصل مع 0x20000)
+  ]);
+  const mdv = new DataView(mixed.buffer);
+  assert.equal(mdv.getUint16(2), 2); // Format 4 + Format 12
+  assert.equal(mdv.getUint16(4), 3); assert.equal(mdv.getUint16(6), 1);
+  assert.equal(mdv.getUint16(12), 3); assert.equal(mdv.getUint16(14), 10);
+  const f4Off = mdv.getUint32(8);
+  assert.equal(mdv.getUint16(f4Off), 4);
+  assert.equal(mdv.getUint16(f4Off + 6), 6); // 2 runs (0x41..0x43, 0x628) + terminator = 3 -> segCountX2 = 6
+  const f12Off = mdv.getUint32(16);
+  assert.equal(mdv.getUint16(f12Off), 12);
+  assert.equal(mdv.getUint32(f12Off + 12), 4); // (0x41..0x43), (0x628), (0x1F600), (0x20000..0x20001)
+
+  // 3) أكثر من 8189 مقطعاً متقطعاً في BMP يتفادى فيض uint16 بالانتقال إلى Format 12 فقط
+  const fragmented: Array<{ unicode?: number }> = [{}];
+  for (let i = 0; i < 8200; i++) fragmented.push({ unicode: 0x100 + i * 2 });
+  const bigCmap = buildUnicodeCmap(fragmented);
+  const bdv = new DataView(bigCmap.buffer);
+  assert.equal(bdv.getUint16(2), 1);
+  assert.equal(bdv.getUint16(4), 3);
+  assert.equal(bdv.getUint16(6), 10);
+  assert.equal(bdv.getUint16(12), 12);
+  assert.equal(bdv.getUint32(24), 8200);
+});
+
+test('تصدير واستيراد خط يحوي رموز BMP ورموزاً خارج BMP مع GSUB وGPOS وGDEF وترتيب محارف كامل', async () => {
+  const nd = (id: string, x: number, y: number) => ({ id, x, y, kind: 'corner' as const, handleIn: null, handleOut: null });
+  const box = (k: string): Contour => ({ id: 'c' + k, closed: true, nodes: [nd(k + '1', 50, 0), nd(k + '2', 450, 0), nd(k + '3', 450, 600), nd(k + '4', 50, 600)] });
+  const p = createProject('MixedCmap', 'Designer', '');
+  const mk = (name: string, cp: number | null, cat: 'letter' | 'symbol' | 'diacritic' = 'letter', w = 500) => {
+    const g = createGlyph({
+      char: cp !== null ? String.fromCodePoint(cp) : name,
+      name,
+      unicode: cp !== null ? `U+${cp.toString(16).toUpperCase().padStart(4, '0')}` : '',
+      category: cat,
+      form: name.endsWith('.init') ? 'initial' : 'isolated',
+      advanceWidth: w,
+    });
+    g.contours = [box(name)];
+    return g;
+  };
+  const beh = mk('beh', 0x0628);
+  beh.anchors = [{ id: 'a1', name: 'top', x: 250, y: 650 }];
+  const fatha = mk('fatha', 0x064e, 'diacritic', 0);
+  fatha.anchors = [{ id: 'a2', name: 'top', x: 100, y: 0 }];
+  p.glyphs = [
+    mk('space', 0x0020, 'symbol', 250),
+    mk('A', 0x0041, 'letter', 600),
+    beh,
+    fatha,
+    mk('beh.init', null, 'letter', 480),
+    mk('u1F600', 0x1f600, 'symbol', 700),
+    mk('u20000', 0x20000, 'letter', 650),
+    mk('u20001', 0x20001, 'letter', 660),
+    mk('uFFFE', 0xfffe, 'symbol', 520),
+  ];
+  p.glyphs[0].contours = [];
+  p.kerning = [{ id: 'k1', left: 'A', right: 'u20000', value: -80 }];
+
+  const buf = await buildFontBuffer(p);
+  assert.ok(readRawTable(buf, 'GSUB'), 'GSUB present');
+  assert.ok(readRawTable(buf, 'GPOS'), 'GPOS present');
+  assert.ok(readRawTable(buf, 'GDEF'), 'GDEF present');
+  assert.ok(featureTags(readRawTable(buf, 'GSUB')!).includes('init'));
+  assert.ok(featureTags(readRawTable(buf, 'GPOS')!).includes('kern'));
+  assert.ok(featureTags(readRawTable(buf, 'GPOS')!).includes('mark'));
+
+  const f = ot.parse(buf);
+  assert.equal(f.glyphs.length, p.glyphs.length + 1);
+  assert.equal((f.tables as unknown as { os2: { usDefaultChar: number; usBreakChar: number } }).os2.usDefaultChar, 32);
+  assert.equal((f.tables as unknown as { os2: { usDefaultChar: number; usBreakChar: number } }).os2.usBreakChar, 32);
+  assert.equal(f.charToGlyphIndex(String.fromCodePoint(0x1f600)), f.glyphs.get(f.charToGlyphIndex(String.fromCodePoint(0x1f600))).index);
+  assert.equal(f.charToGlyph(String.fromCodePoint(0x20000)).advanceWidth, 650);
+  assert.equal(f.charToGlyph(String.fromCodePoint(0x20001)).advanceWidth, 660);
+  assert.equal(f.charToGlyph(String.fromCodePoint(0xfffe)).advanceWidth, 520);
+
+  const re = await importFontBuffer(buf, 'mixed.otf');
+  assert.equal(re.imported, p.glyphs.length);
+  const gotCodes = new Set(re.project.glyphs.map((g) => g.unicode).filter(Boolean));
+  assert.ok(gotCodes.has('U+1F600'));
+  assert.ok(gotCodes.has('U+20000'));
+  assert.ok(gotCodes.has('U+20001'));
+  assert.ok(gotCodes.has('U+FFFE'));
+  assert.equal(re.project.kerning?.[0]?.value, -80);
+});
+
+test('fixDirections يطابق منطق containmentDepth بدقة تامة على المسارات المتداخلة والمنحنية', () => {
+  const n = (id: string, x: number, y: number, hi: { x: number; y: number } | null = null, ho: { x: number; y: number } | null = null) => ({
+    id, x, y, kind: 'corner' as const, handleIn: hi, handleOut: ho,
+  });
+  const box = (id: string, x1: number, y1: number, x2: number, y2: number, cw = false): Contour => ({
+    id,
+    closed: true,
+    nodes: cw
+      ? [n(id + '1', x1, y1), n(id + '4', x1, y2), n(id + '3', x2, y2), n(id + '2', x2, y1)]
+      : [n(id + '1', x1, y1), n(id + '2', x2, y1), n(id + '3', x2, y2), n(id + '4', x1, y2)],
+  });
+  // مستطيلان متداخلان + ثقب متداخل + جزيرة + ملامس خارجي + منحنى مغلق
+  const curve: Contour = {
+    id: 'cv',
+    closed: true,
+    nodes: [
+      n('cv1', 200, 200, { x: 0, y: -40 }, { x: 40, y: 0 }),
+      n('cv2', 400, 200, { x: -40, y: 0 }, { x: 0, y: 40 }),
+      n('cv3', 400, 400, { x: 0, y: 40 }, { x: -40, y: 0 }),
+      n('cv4', 200, 400, { x: 40, y: 0 }, { x: 0, y: -40 }),
+    ],
+  };
+  const contours: Contour[] = [
+    box('outer', 0, 0, 1000, 1000, true),       // خطأ (مع العقارب -> يجب أن ينعكس)
+    box('hole', 100, 100, 900, 900, false),     // خطأ (ثقب عكس العقارب -> يجب أن ينعكس)
+    curve,                                      // جزيرة داخل الثقب
+    box('islandHole', 250, 250, 350, 350, false),
+    box('touchOutside', 1000, 0, 1200, 500, true), // ملامس من الخارج
+    box('overlapA', 1300, 0, 1500, 200, false),
+    box('overlapB', 1400, 100, 1600, 300, true),
+    { ...box('open', 10, 10, 50, 50, false), closed: false },
+  ];
+  const fast = fixDirections(contours);
+  const reference = contours.map((c) => {
+    if (!c.closed || c.nodes.length < 3) return c;
+    const area = signedArea(c);
+    if (area === 0) return c;
+    const wantCcw = containmentDepth(contours, c) % 2 === 0;
+    return (area > 0) === wantCcw ? c : reverseContour(c);
+  });
+  assert.deepEqual(fast.map((c) => c.nodes), reference.map((c) => c.nodes));
 });
 
 /** مستطيل الحبر الدقيق مع تجاهل المسارات ذات النقطة الواحدة (لا ترسم شيئاً، والمحرر يُسقطها عمداً). */
@@ -120,15 +370,24 @@ function inkBox(g: OpenType.Glyph, upm: number) {
 }
 
 const DEJAVU = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
-test('DejaVu Sans الحقيقي: كل المحارف، نفس خريطة الرموز والعروض والترتيب بعد التصدير', { skip: !existsSync(DEJAVU) && 'DejaVu غير موجود' }, async () => {
+test('DejaVu Sans الحقيقي: كل المحارف، نفس خريطة الرموز والعروض والترتيب وجداول التخطيط بعد التصدير', { skip: !existsSync(DEJAVU) && 'DejaVu غير موجود' }, async () => {
   const src = toAB(readFileSync(DEJAVU));
   const a = ot.parse(src);
   const r = await importFontBuffer(src, 'DejaVuSans.ttf');
   const nonEmpty = (f: OpenType.Font) => Array.from({ length: f.glyphs.length - 1 }, (_, i) => f.glyphs.get(i + 1)).filter((g) => g.path.commands.length > 0 || g.unicode).length;
   assert.ok(r.imported >= a.glyphs.length - 1 - 0, `استُورد ${r.imported} من ${a.glyphs.length - 1}`);
   assert.ok(nonEmpty(a) > 6000);
-  const out = ot.parse(toAB((await buildFontBuffer(r.project)) as unknown as Buffer));
+  const outBuf = toAB((await buildFontBuffer(r.project)) as unknown as Buffer);
+  const out = ot.parse(outBuf);
   assert.equal(out.glyphs.length, a.glyphs.length, 'عدد الخانات');
+  for (const tag of ['GSUB', 'GPOS', 'GDEF'] as const) {
+    const orig = readRawTable(src, tag);
+    const rebuilt = readRawTable(outBuf, tag);
+    if (orig) {
+      assert.ok(rebuilt, `جدول ${tag} محفوظ`);
+      assert.deepEqual(Array.from(rebuilt!), Array.from(orig), `تطابق بايتات ${tag}`);
+    }
+  }
   for (let i = 0; i < a.glyphs.length; i++) {
     const ga = a.glyphs.get(i), gb = out.glyphs.get(i);
     assert.equal(gb.unicode || 0, ga.unicode || 0, `رمز الخانة ${i} (${ga.name})`);

@@ -248,6 +248,117 @@ export function codePagesFor(unicodes: number[]): [number, number] {
   return [lo >>> 0, 0];
 }
 
+interface CmapRun {
+  start: number;
+  end: number;
+  startGid: number;
+}
+
+function groupCmapRuns(entries: Array<{ cp: number; gid: number }>): CmapRun[] {
+  const runs: CmapRun[] = [];
+  for (const { cp, gid } of entries) {
+    const prev = runs[runs.length - 1];
+    if (prev && cp === prev.end + 1 && gid === prev.startGid + (cp - prev.start)) {
+      prev.end = cp;
+    } else {
+      runs.push({ start: cp, end: cp, startGid: gid });
+    }
+  }
+  return runs;
+}
+
+/**
+ * يبني جدول cmap مباشرةً بتجميع النطاقات المتصلة (Format 4 لـ BMP وFormat 12 عند وجود رموز >= U+FFFF
+ * أو تجاوز سعة طول Format 4)، مما يتفادى الترتيب التربيعي والتسلسل البطيء داخل opentype.js.
+ */
+export function buildUnicodeCmap(glyphs: ReadonlyArray<{ unicode?: number }>): Uint8Array {
+  const byCode = new Map<number, number>();
+  for (let gid = 1; gid < glyphs.length; gid++) {
+    const cp = glyphs[gid].unicode;
+    if (typeof cp === 'number' && Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff) {
+      byCode.set(cp, gid);
+    }
+  }
+  const entries: Array<{ cp: number; gid: number }> = [];
+  for (const [cp, gid] of byCode) entries.push({ cp, gid });
+  entries.sort((a, b) => a.cp - b.cp);
+
+  const bmpRuns = groupCmapRuns(entries.filter((e) => e.cp < 0xffff));
+  const segCount = bmpRuns.length + 1;
+  const format4Len = 16 + 8 * segCount;
+  const includeFormat4 = format4Len <= 0xffff;
+  const includeFormat12 = !includeFormat4 || entries.some((e) => e.cp >= 0xffff);
+  const allRuns = includeFormat12 ? groupCmapRuns(entries) : [];
+  const format12Len = includeFormat12 ? 16 + 12 * allRuns.length : 0;
+
+  const numTables = (includeFormat4 ? 1 : 0) + (includeFormat12 ? 1 : 0);
+  const headerLen = 4 + 8 * numTables;
+  const f4Offset = includeFormat4 ? headerLen : 0;
+  const f12Offset = includeFormat12 ? headerLen + (includeFormat4 ? format4Len : 0) : 0;
+  const out = new Uint8Array(headerLen + (includeFormat4 ? format4Len : 0) + format12Len);
+  const dv = new DataView(out.buffer);
+
+  dv.setUint16(0, 0);
+  dv.setUint16(2, numTables);
+  let recOff = 4;
+  if (includeFormat4) {
+    dv.setUint16(recOff, 3);
+    dv.setUint16(recOff + 2, 1);
+    dv.setUint32(recOff + 4, f4Offset);
+    recOff += 8;
+  }
+  if (includeFormat12) {
+    dv.setUint16(recOff, 3);
+    dv.setUint16(recOff + 2, 10);
+    dv.setUint32(recOff + 4, f12Offset);
+  }
+
+  if (includeFormat4) {
+    const segCountX2 = segCount * 2;
+    const entrySelector = Math.floor(Math.log2(segCount));
+    const searchRange = (1 << entrySelector) * 2;
+    const rangeShift = segCountX2 - searchRange;
+    dv.setUint16(f4Offset, 4);
+    dv.setUint16(f4Offset + 2, format4Len);
+    dv.setUint16(f4Offset + 4, 0);
+    dv.setUint16(f4Offset + 6, segCountX2);
+    dv.setUint16(f4Offset + 8, searchRange);
+    dv.setUint16(f4Offset + 10, entrySelector);
+    dv.setUint16(f4Offset + 12, rangeShift);
+
+    const endOff = f4Offset + 14;
+    const startOff = endOff + segCountX2 + 2;
+    const deltaOff = startOff + segCountX2;
+    for (let i = 0; i < bmpRuns.length; i++) {
+      const r = bmpRuns[i];
+      dv.setUint16(endOff + i * 2, r.end);
+      dv.setUint16(startOff + i * 2, r.start);
+      dv.setUint16(deltaOff + i * 2, (r.startGid - r.start) & 0xffff);
+    }
+    const term = bmpRuns.length;
+    dv.setUint16(endOff + term * 2, 0xffff);
+    dv.setUint16(startOff + term * 2, 0xffff);
+    dv.setUint16(deltaOff + term * 2, 1);
+  }
+
+  if (includeFormat12) {
+    dv.setUint16(f12Offset, 12);
+    dv.setUint16(f12Offset + 2, 0);
+    dv.setUint32(f12Offset + 4, format12Len);
+    dv.setUint32(f12Offset + 8, 0);
+    dv.setUint32(f12Offset + 12, allRuns.length);
+    let gOff = f12Offset + 16;
+    for (const r of allRuns) {
+      dv.setUint32(gOff, r.start);
+      dv.setUint32(gOff + 4, r.end);
+      dv.setUint32(gOff + 8, r.startGid);
+      gOff += 12;
+    }
+  }
+
+  return out;
+}
+
 /**
  * حقول OS/2 التي نضبطها: ارتفاعا الحروف، مقاييس Typo، مقاييس Win، وfsSelection، وصفحات الرموز.
  * مقاييس Win موجبة دائماً وتغطي أكبر امتداد فعلي للمحارف حتى لا يُقصّ الرسم في ويندوز.
@@ -270,6 +381,7 @@ export function os2Overrides(
     if (Number.isFinite(b.y1)) bottom = Math.min(bottom, b.y1);
   }
   const cp = origin?.codePage ?? codePagesFor(glyphs.map((g) => g.unicode ?? 0).filter((u) => u > 0));
+  const spaceChar = glyphs.some((g) => g.unicode === 0x20) ? 32 : 0;
   return {
     sxHeight: m.xHeight,
     sCapHeight: m.capHeight,
@@ -281,6 +393,8 @@ export function os2Overrides(
     fsSelection: keep ? keep.fsSelection : fsSelectionFor(subfamily),
     ulCodePageRange1: cp[0],
     ulCodePageRange2: cp[1],
+    usDefaultChar: spaceChar,
+    usBreakChar: spaceChar,
     ...(origin?.vendor !== undefined ? { achVendID: origin.vendor } : {}),
     ...(origin?.fsType !== undefined ? { fsType: origin.fsType } : {}),
   };
@@ -375,9 +489,13 @@ export async function buildFontBuffer(raw: FontProject): Promise<ArrayBuffer> {
     }
   }
 
+  // نبني جدول cmap سريعاً ونفرّغ unicodes قبل toArrayBuffer حتى لا تبني opentype.js جدولاً بطيئاً، مع إبقاء glyph.unicode لجدول OS/2
+  const fastCmap = buildUnicodeCmap(glyphs);
+  for (const g of glyphs) (g as unknown as { unicodes: number[] }).unicodes = [];
+
   const buf = font.toArrayBuffer();
   if (source) {
-    const raw: Record<string, Uint8Array> = {};
+    const raw: Record<string, Uint8Array> = { cmap: fastCmap };
     for (const t of ['GSUB', 'GPOS', 'GDEF'] as const) if (source.tables[t]) raw[t] = base64ToBytes(source.tables[t]!);
     // الإزاحة التتابعية تُدمج في جدول التموضع الأصلي دون تغيير بحوثه
     const casc = collectPositioning(project, (n) => index.get(n)).cascade;
@@ -385,11 +503,12 @@ export async function buildFontBuffer(raw: FontProject): Promise<ArrayBuffer> {
       const merged = mergeCascadeIntoGpos(raw.GPOS ?? new Uint8Array(0), casc) ?? (raw.GPOS ? null : buildGpos([], null, casc));
       if (merged) raw.GPOS = merged;
     }
+    const had = new Set(source.slots.map((x) => x.id));
     // علامات التشكيل الأصلية تتموضع فوق المحارف المضافة بعد الاستيراد (بنقاط ارتكازها الجديدة وفئات الخط الأصلية)
     const labels = source.markClasses;
     const origMarks = labels && raw.GPOS ? readGposTable(raw.GPOS) : null;
     if (origMarks && labels) {
-      const newBases = project.glyphs.filter((gl) => !source.slots.some((x) => x.id === gl.id) && gl.category !== 'diacritic' && gl.anchors.length);
+      const newBases = project.glyphs.filter((gl) => !had.has(gl.id) && gl.category !== 'diacritic' && gl.anchors.length);
       const lookups = origMarks.markLookups.flatMap((ml, k) => {
         const names = labels[k] ?? [];
         const bases = newBases
@@ -401,7 +520,6 @@ export async function buildFontBuffer(raw: FontProject): Promise<ArrayBuffer> {
       if (merged) raw.GPOS = merged;
     }
     // أشكال الحروف المضافة بعد الاستيراد (init وmedi وfina وisol وrlig) تُدمج في GSUB الأصلي دون تغيير بحوثه
-    const had = new Set(source.slots.map((x) => x.id));
     const fresh = new Set(project.glyphs.filter((g) => !had.has(g.id)).map((g) => g.name));
     const rules = rulesForBuild({ rules: projectRules(project).rules, gaps: [], mismatches: [] }).filter((r) => fresh.has(r.to));
     const gid = (n: string) => index.get(n);
@@ -420,8 +538,7 @@ export async function buildFontBuffer(raw: FontProject): Promise<ArrayBuffer> {
   const gpos = buildGpos(pos.pairs, pos.marks, pos.cascade, pos.markMarks);
   // تصنيف العلامات في GDEF لازم لبرامج التنضيد حتى لو لم يوجد كيرننغ ولا ارتكاز
   const gdef = buildGdef(pos.markGids, glyphs.length);
-  if (!gpos && !gdef) return buf;
-  const extra: Record<string, Uint8Array> = {};
+  const extra: Record<string, Uint8Array> = { cmap: fastCmap };
   if (gpos) extra.GPOS = gpos;
   if (gdef) extra.GDEF = gdef;
   return injectTables(buf, extra);
