@@ -345,3 +345,50 @@ test('direction: overlapping same-direction contours are not holes (no false war
   assert.equal(wrongDirectionCount([a, b, holeCw]), 0);
   assert.equal(wrongDirectionCount([a, b, hole]), 1);
 });
+
+test('direction: contours that only touch at edges or corners are not holes (checkerboard, like DejaVu shade)', () => {
+  const cells = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if ((r + c) % 2 === 0) cells.push(rectAt(`k${r}${c}`, c * 100, r * 100, c * 100 + 100, r * 100 + 100));
+  assert.equal(wrongDirectionCount(cells), 0); // تلامس الزوايا
+  // ألواح متجاورة بحافة مشتركة كاملة وجزئية
+  const row = [rectAt('r1', 0, 0, 100, 100), rectAt('r2', 100, 0, 200, 100), rectAt('r3', 200, 0, 300, 50), rectAt('r4', 100, 100, 200, 200), rectAt('r5', 0, 100, 50, 200)];
+  assert.equal(wrongDirectionCount(row), 0);
+  // ثقب حقيقي يلمس حافة الخارجي من الداخل يبقى ثقباً
+  const outer = rectAt('o', 0, 0, 300, 300);
+  const touchingHole = rectAt('h', 0, 100, 100, 200);
+  assert.equal(containmentDepth([outer, touchingHole], touchingHole), 1);
+  assert.equal(wrongDirectionCount([outer, touchingHole]), 1);
+  // مسار مطابق تماماً لآخر ليس داخله
+  assert.equal(containmentDepth([rectAt('x', 0, 0, 100, 100), rectAt('y', 0, 0, 100, 100)], rectAt('y', 0, 0, 100, 100)), 0);
+});
+
+test('containment: tangential/multi-point touching with parts inside AND outside is overlap, not a hole', () => {
+  const poly = (id: string, pts: Array<[number, number]>) => ({ id, closed: true, nodes: pts.map(([x, y], i) => nd(id + i, x, y)) });
+  const o = rectAt('o', 0, 0, 100, 100);
+  const ccw = (c: ReturnType<typeof poly>) => (isCounterClockwise(c) ? c : { ...c, nodes: [...c.nodes].reverse() });
+  const cw = (c: ReturnType<typeof poly>) => (isCounterClockwise(c) ? { ...c, nodes: [...c.nodes].reverse() } : c);
+  // 1) يمرّ من الداخل إلى الخارج عبر نقطة واحدة على الحد (لا تقاطع صريح)
+  const one = ccw(poly('c1', [[50, 50], [100, 50], [150, 100]]));
+  assert.equal(containmentDepth([o, one], one), 0);
+  assert.equal(wrongDirectionCount([o, one]), 0);
+  // 2) يشترك في جزء من حافة ويمتد خارجها
+  const part = ccw(poly('c2', [[50, 0], [50, 40], [100, 40], [150, 0]]));
+  assert.equal(containmentDepth([o, part], part), 0);
+  assert.equal(wrongDirectionCount([o, part]), 0);
+  // 4) نقطتا تماس: أول نقطة صالحة داخل والبقية خارج
+  const multi = ccw(poly('c4', [[50, 50], [100, 20], [150, 50], [100, 80]]));
+  assert.equal(containmentDepth([o, multi], multi), 0);
+  assert.equal(wrongDirectionCount([o, multi]), 0);
+  // 3) ثقب حقيقي يلامس الحد من الداخل (نقطة، حافة جزئية، حافتان) يبقى ثقباً
+  for (const pts of [
+    [[50, 0], [50, 40], [100, 40], [100, 0]],
+    [[0, 0], [40, 40], [100, 50], [60, 20]],
+    [[100, 50], [50, 80], [50, 20]],
+    [[0, 0], [60, 0], [60, 60], [0, 60]],
+  ] as Array<Array<[number, number]>>) {
+    const h = poly('h', pts);
+    assert.equal(containmentDepth([o, h], h), 1, JSON.stringify(pts));
+    assert.equal(wrongDirectionCount([o, ccw(h)]), 1, 'نفس الاتجاه خطأ: ' + JSON.stringify(pts));
+    assert.equal(wrongDirectionCount([o, cw(h)]), 0, 'اتجاه صحيح: ' + JSON.stringify(pts));
+  }
+});

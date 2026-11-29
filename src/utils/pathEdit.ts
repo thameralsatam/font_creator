@@ -835,19 +835,64 @@ function polygonsCross(p: Vec[], q: Vec[]): boolean {
   return false;
 }
 
+function pointsBox(pts: Vec[]) {
+  let xMin = Infinity, yMin = Infinity, xMax = -Infinity, yMax = -Infinity;
+  for (const p of pts) {
+    if (p.x < xMin) xMin = p.x;
+    if (p.x > xMax) xMax = p.x;
+    if (p.y < yMin) yMin = p.y;
+    if (p.y > yMax) yMax = p.y;
+  }
+  return { xMin, yMin, xMax, yMax };
+}
+
+/** بعد النقطة p عن أقرب مقطع من المضلع (للتمييز بين الداخل الحقيقي وملامسة الحد). */
+function distToPolygon(p: Vec, poly: Vec[]): number {
+  let best = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j], b = poly[i];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+  }
+  return best;
+}
+
 /**
  * عدد المسارات المغلقة الأخرى التي تحتوي هذا المسار احتواءً كاملاً. 0 = خارجي، 1 = ثقب، وهكذا.
- * المسار الذي يقطع حدّ مسار آخر (تداخل) لا يُعدّ محتوى فيه: التداخل مشروع ويحتفظ بالاتجاه نفسه.
+ * - المسار الذي يقطع حدّ مسار آخر (تداخل) لا يُعدّ محتوى فيه: التداخل مشروع ويحتفظ بالاتجاه نفسه.
+ * - ملامسة الحد (حافة أو زاوية مشتركة) ليست احتواءً: نختبر نقطة من المسار ليست على حد الآخر.
  */
 export function containmentDepth(contours: Contour[], c: Contour): number {
   if (c.nodes.length === 0) return 0;
-  const probe = { x: c.nodes[0].x, y: c.nodes[0].y };
   const mine = flattenContour(c);
+  const box = pointsBox(mine);
+  // نقاط الاختبار: كل النقاط، ثم ثلاث نقاط على كل مقطع طويل (ليلتقط تماساً يمرّ إلى الخارج بين نقطتين على الحد)
+  const longEdge = Math.hypot(box.xMax - box.xMin, box.yMax - box.yMin) / 20;
+  const probes: Vec[] = [...mine];
+  for (let i = 0, j = mine.length - 1; i < mine.length; j = i++) {
+    if (Math.hypot(mine[i].x - mine[j].x, mine[i].y - mine[j].y) <= longEdge) continue;
+    for (const t of [0.25, 0.5, 0.75]) probes.push({ x: mine[j].x + (mine[i].x - mine[j].x) * t, y: mine[j].y + (mine[i].y - mine[j].y) * t });
+  }
   let d = 0;
   for (const o of contours) {
     if (o.id === c.id || !o.closed || o.nodes.length < 3) continue;
     const poly = flattenContour(o);
-    if (pointInPolygon(probe, poly) && !polygonsCross(mine, poly)) d++;
+    const ob = pointsBox(poly);
+    if (box.xMin < ob.xMin - 1e-6 || box.xMax > ob.xMax + 1e-6 || box.yMin < ob.yMin - 1e-6 || box.yMax > ob.yMax + 1e-6) continue; // يخرج من صندوقه: ليس داخله
+    // داخل الآخر فقط إن كانت كل نقاطه التي ليست على حدّه داخله، وواحدة منها على الأقل فعلاً (المطابق تماماً ليس داخله)
+    let strictlyInside = false;
+    let outside = false;
+    for (const q of probes) {
+      if (distToPolygon(q, poly) <= 1e-6) continue;
+      if (pointInPolygon(q, poly)) strictlyInside = true;
+      else {
+        outside = true;
+        break;
+      }
+    }
+    if (strictlyInside && !outside && !polygonsCross(mine, poly)) d++;
   }
   return d;
 }
