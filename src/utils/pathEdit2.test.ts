@@ -324,3 +324,24 @@ test('snapPoint snaps to guide lines', async () => {
   const r = snapPoint({ x: 336, y: 114 }, ctx);
   assert.deepEqual([r.x, r.y, r.kind], [333, 111, 'metric']);
 });
+
+test('direction: overlapping same-direction contours are not holes (no false warning), nested ones still are', () => {
+  const a = rectAt('a', 0, 0, 300, 300);
+  const b = rectAt('b', 200, 200, 500, 500); // يقطع حد a (تداخل لا احتواء)
+  assert.equal(isCounterClockwise(a), true);
+  assert.equal(isCounterClockwise(b), true);
+  assert.equal(wrongDirectionCount([a, b]), 0);
+  assert.equal(fixDirections([a, b]).length, 2);
+  // ثقب حقيقي بنفس الاتجاه يبقى خطأً
+  const hole = rectAt('h', 100, 100, 200, 200);
+  assert.equal(wrongDirectionCount([a, hole]), 1);
+  // ثقب صحيح الاتجاه لا يُحذَّر منه
+  const holeCw = { ...hole, nodes: [...hole.nodes].reverse() };
+  assert.equal(wrongDirectionCount([a, holeCw]), 0);
+  // مسار متداخل معكوس الاتجاه خطأ حقيقي (يلغي التداخل)
+  const bCw = { ...b, nodes: [...b.nodes].reverse() };
+  assert.equal(wrongDirectionCount([a, bCw]), 1);
+  // تداخل مع ثقب داخل أحدهما: الثقب داخل a فقط فيُعدّ ثقباً
+  assert.equal(wrongDirectionCount([a, b, holeCw]), 0);
+  assert.equal(wrongDirectionCount([a, b, hole]), 1);
+});
