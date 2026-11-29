@@ -16,7 +16,7 @@ import { projectRules } from './feaParse';
 import { exportAnchorChecks, joinEdgeChecks } from './exportChecks';
 import { infoOf, parseVersion, resolveInfo, safePsName, styleOf } from './fontInfo';
 import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, bytesToBase64, collectPositioning, injectTables, mergeCascadeIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
-import { LIMITS, coordRange, fixDirections, wrongDirectionCount } from './pathEdit';
+import { coordRange, fixDirections, wrongDirectionCount } from './pathEdit';
 import { isRtl, t } from '../i18n';
 
 /*
@@ -31,7 +31,12 @@ async function loadOpenType(): Promise<OT> {
   return mod.default ?? mod;
 }
 
-export const MAX_IMPORT_GLYPHS = 800;
+/**
+ * حدود موارد الاستيراد. تتجاوز بقصد حدود التحرير اليدوي (LIMITS) لأن الخطوط الاحترافية تحوي محارف
+ * معقدة (شعارات ورموز). إن تجاوز أي محرف حداً من هذه رُفض الاستيراد كاملاً ولا يُنشأ مشروع ناقص.
+ * حجم الملف نفسه محدود بـ 8 ميغابايت عند الاستيراد، وهذا ما يضبط الذاكرة والتخزين فعلياً.
+ */
+export const IMPORT_LIMITS = { maxGlyphs: 20000, maxNodes: 2000, maxContours: 128, rangeFactor: 2 } as const;
 
 /* ============================================================
    فحص المشروع قبل التصدير
@@ -624,34 +629,35 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
     project.notdef = { advance: Math.round(nd0.advanceWidth ?? 0), path };
   }
 
-  const range = coordRange(metrics);
+  const base = coordRange(metrics);
+  const k = IMPORT_LIMITS.rangeFactor;
+  const range = { xMin: base.xMin * k, xMax: base.xMax * k, yMin: base.yMin * k, yMax: base.yMax * k };
   const taken = new Set<string>();
   const nameByIndex = new Map<number, string>();
   const codes = new Set<number>();
   const glyphs: Glyph[] = [];
-  let skippedLimits = 0;
-  let skippedRange = 0;
-  let skippedCap = 0;
+  const rejected: Array<{ name: string; reason: 'limits' | 'range' }> = [];
+  if (font.glyphs.length - 1 > IMPORT_LIMITS.maxGlyphs) {
+    throw new Error(
+      t('رُفض الاستيراد كاملاً: في الخط {n} محرف والحد الأقصى المدعوم {max}. لم يُنشأ أي مشروع حتى لا يكون ناقصاً.', { n: font.glyphs.length - 1, max: IMPORT_LIMITS.maxGlyphs })
+    );
+  }
 
   for (let i = 0; i < font.glyphs.length; i++) {
     const g = font.glyphs.get(i);
     if (i === 0 || g.name === '.notdef') continue;
-    if (glyphs.length >= MAX_IMPORT_GLYPHS) {
-      skippedCap++;
-      continue;
-    }
     const cp = typeof g.unicode === 'number' && g.unicode > 0 && !codes.has(g.unicode) ? g.unicode : null;
     let contours = commandsToContours(g.path.commands as unknown as Cmd[]);
     const nodeCount = contours.reduce((s, c) => s + c.nodes.length, 0);
-    if (contours.length > LIMITS.maxContours || nodeCount > LIMITS.maxNodes) {
-      skippedLimits++;
+    if (contours.length > IMPORT_LIMITS.maxContours || nodeCount > IMPORT_LIMITS.maxNodes) {
+      rejected.push({ name: g.name ?? `glyph${i}`, reason: 'limits' });
       continue;
     }
     const outside = contours.some((c) =>
       c.nodes.some((n) => n.x < range.xMin || n.x > range.xMax || n.y < range.yMin || n.y > range.yMax)
     );
     if (outside) {
-      skippedRange++;
+      rejected.push({ name: g.name ?? `glyph${i}`, reason: 'range' });
       continue;
     }
     contours = fixDirections(contours);
@@ -673,9 +679,17 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
     glyphs.push({ ...glyph, contours });
   }
 
-  if (skippedLimits) notes.push(t('{n} محرف تجاوز حد النقاط ({nodes}) أو المسارات ({contours}) فلم يُستورد.', { n: skippedLimits, nodes: LIMITS.maxNodes, contours: LIMITS.maxContours }));
-  if (skippedRange) notes.push(t('{n} محرف خارج المجال المسموح للإحداثيات فلم يُستورد.', { n: skippedRange }));
-  if (skippedCap) notes.push(t('{n} محرف زائد عن الحد الأقصى ({max}) فلم يُستورد.', { n: skippedCap, max: MAX_IMPORT_GLYPHS }));
+  if (rejected.length) {
+    const first = rejected.slice(0, 5).map((r) => r.name).join('، ');
+    throw new Error(
+      t('رُفض الاستيراد كاملاً: {n} محرف يتجاوز حدود الموارد المدعومة (أكثر من {nodes} نقطة أو {contours} مساراً في المحرف، أو إحداثيات خارج المدى)، مثل: {names}. لم يُنشأ أي مشروع حتى لا يكون ناقصاً.', {
+        n: rejected.length,
+        nodes: IMPORT_LIMITS.maxNodes,
+        contours: IMPORT_LIMITS.maxContours,
+        names: first,
+      })
+    );
+  }
   if (!validateMetrics(metrics).isValid) notes.push(t('مقاييس الخط المستورد غير متناسقة، راجعها من نافذة المقاييس.'));
   project.glyphs = glyphs;
   if (rawBuffer) {

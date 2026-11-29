@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import * as OpenType from 'opentype.js';
+import { buildFontBuffer, importFontBuffer } from './fontBuild';
+
+/* خطوط كبيرة: لا قصّ صامت. إما استيراد كامل بكل المحارف، وإما رفض كامل بلا مشروع ناقص. */
+
+type OTLib = typeof OpenType;
+const ot = ((OpenType as unknown as { default?: OTLib }).default ?? OpenType) as OTLib;
+const toAB = (b: ArrayBuffer | Buffer) => (b instanceof ArrayBuffer ? b : (b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer));
+
+function boxPath(w: number, h: number, extra = 0) {
+  const p = new ot.Path();
+  p.moveTo(50, 0); p.lineTo(w - 50, 0); p.lineTo(w - 50, h); p.lineTo(50, h); p.close();
+  for (let i = 0; i < extra; i++) {
+    const x = 100 + (i % 20) * 10;
+    p.moveTo(x, 100); p.lineTo(x + 5, 100); p.lineTo(x + 5, 105); p.lineTo(x, 105); p.close();
+  }
+  return p;
+}
+
+/** خط اصطناعي: n محرفاً بتشكيلات مختلفة، كل واحد بـ unicode خاص وعرض خاص وارتفاع خاص. */
+function syntheticFont(n: number, tweak?: (i: number, p: OpenType.Path) => OpenType.Path): ArrayBuffer {
+  const glyphs = [new ot.Glyph({ name: '.notdef', advanceWidth: 500, path: new ot.Path() })];
+  for (let i = 0; i < n; i++) {
+    const cp = i < 0x600 ? 0x100 + i : 0x20000 + i; // يشمل نطاقات علوية خارج BMP
+    const path = boxPath(400 + (i % 50) * 10, 300 + (i % 400));
+    glyphs.push(new ot.Glyph({ name: 'g' + i, unicode: cp, advanceWidth: 400 + (i % 50) * 10 + 60, path: tweak ? tweak(i, path) : path }));
+  }
+  const f = new ot.Font({ familyName: 'Big', styleName: 'Regular', unitsPerEm: 1000, ascender: 800, descender: -200, glyphs });
+  return f.toArrayBuffer();
+}
+const rawInfo = (buf: ArrayBuffer) => {
+  const f = ot.parse(buf);
+  const out = new Map<string, { w: number; bb: number[]; cp: number | undefined }>();
+  for (let i = 1; i < f.glyphs.length; i++) {
+    const g = f.glyphs.get(i);
+    const b = g.getPath(0, 0, f.unitsPerEm).getBoundingBox();
+    out.set(g.name ?? String(i), { w: g.advanceWidth ?? 0, bb: [b.x1, b.y1, b.x2, b.y2].map(Math.round), cp: g.unicode });
+  }
+  return { count: f.glyphs.length, out };
+};
+
+test('خط من 1500 محرف يُستورد كاملاً ويُصدَّر بنفس الترتيب والرموز والرسم والعروض', async () => {
+  const src = syntheticFont(1500);
+  const r = await importFontBuffer(src, 'big.otf');
+  assert.equal(r.imported, 1500);
+  assert.equal(r.project.glyphs.length, 1500);
+  assert.ok(!r.notes.some((n) => n.includes('فلم يُستورد')), 'لا ملاحظات عن محارف مهملة');
+  const out = await buildFontBuffer(r.project);
+  const a = rawInfo(src);
+  const b = rawInfo(toAB(out as unknown as Buffer));
+  assert.equal(b.count, a.count, 'عدد المحارف في الملف المصدَّر');
+  for (const [name, v] of a.out) {
+    const w = b.out.get(name);
+    assert.ok(w, `محرف ناقص: ${name}`);
+    assert.equal(w.cp, v.cp, `رمز ${name}`);
+    assert.equal(w.w, v.w, `عرض ${name}`);
+    assert.deepEqual(w.bb, v.bb, `رسم ${name}`);
+  }
+  // الترتيب الأصلي محفوظ
+  const orderA = ot.parse(src), orderB = ot.parse(toAB(out as unknown as Buffer));
+  for (let i = 0; i < orderA.glyphs.length; i++) assert.equal(orderB.glyphs.get(i).name, orderA.glyphs.get(i).name, `ترتيب الخانة ${i}`);
+});
+
+test('محرف معقد فوق حد التحرير (400 نقطة) لكن ضمن حد الاستيراد يُقبل كاملاً', async () => {
+  const src = syntheticFont(5, (i, p) => (i === 2 ? boxPath(600, 700, 110) : p)); // ~444 نقطة في 111 مساراً
+  const r = await importFontBuffer(src, 'x.otf');
+  assert.equal(r.imported, 5);
+  assert.ok(r.project.glyphs[2].contours.reduce((s, c) => s + c.nodes.length, 0) > 400);
+});
+
+test('تجاوز عدد المحارف الأقصى يرفض الاستيراد كاملاً', async () => {
+  const src = syntheticFont(20000 + 1);
+  await assert.rejects(() => importFontBuffer(src, 'huge.otf'), (e: Error) => e.message.includes('رُفض الاستيراد كاملاً') && e.message.includes(String(20000)));
+});
+
+test('محرف واحد يتجاوز حد النقاط يرفض الخط كاملاً بلا مشروع ناقص', async () => {
+  const src = syntheticFont(50, (i, p) => (i === 7 ? boxPath(600, 700, 2000 / 4 + 10) : p));
+  await assert.rejects(() => importFontBuffer(src, 'x.otf'), (e: Error) => e.message.includes('رُفض الاستيراد كاملاً') && e.message.includes('g7'));
+});
+
+test('محرف بإحداثيات خارج المدى يرفض الخط كاملاً', async () => {
+  const src = syntheticFont(20, (i, p) => {
+    if (i !== 3) return p;
+    const q = new ot.Path(); q.moveTo(-5000, 0); q.lineTo(100, 0); q.lineTo(100, 100); q.close(); return q;
+  });
+  await assert.rejects(() => importFontBuffer(src, 'x.otf'), (e: Error) => e.message.includes('رُفض الاستيراد كاملاً') && e.message.includes('g3'));
+});
+
+/** مستطيل الحبر الدقيق مع تجاهل المسارات ذات النقطة الواحدة (لا ترسم شيئاً، والمحرر يُسقطها عمداً). */
+function inkBox(g: OpenType.Glyph, upm: number) {
+  const cmds = g.getPath(0, 0, upm).commands;
+  const kept = new ot.Path();
+  let sub: typeof cmds = [];
+  const flush = () => {
+    const pts = sub.filter((c) => c.type !== 'Z').map((c) => c as { x: number; y: number });
+    if (pts.some((c) => c.x !== pts[0].x || c.y !== pts[0].y)) kept.commands.push(...sub);
+    sub = [];
+  };
+  for (const c of cmds) { if (c.type === 'M') flush(); sub.push(c); }
+  flush();
+  if (!kept.commands.length) return null;
+  const bb = kept.getBoundingBox();
+  return [bb.x1, bb.y1, bb.x2, bb.y2];
+}
+
+const DEJAVU = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf';
+test('DejaVu Sans الحقيقي: كل المحارف، نفس خريطة الرموز والعروض والترتيب بعد التصدير', { skip: !existsSync(DEJAVU) && 'DejaVu غير موجود' }, async () => {
+  const src = toAB(readFileSync(DEJAVU));
+  const a = ot.parse(src);
+  const r = await importFontBuffer(src, 'DejaVuSans.ttf');
+  const nonEmpty = (f: OpenType.Font) => Array.from({ length: f.glyphs.length - 1 }, (_, i) => f.glyphs.get(i + 1)).filter((g) => g.path.commands.length > 0 || g.unicode).length;
+  assert.ok(r.imported >= a.glyphs.length - 1 - 0, `استُورد ${r.imported} من ${a.glyphs.length - 1}`);
+  assert.ok(nonEmpty(a) > 6000);
+  const out = ot.parse(toAB((await buildFontBuffer(r.project)) as unknown as Buffer));
+  assert.equal(out.glyphs.length, a.glyphs.length, 'عدد الخانات');
+  const drifted: string[] = [];
+  for (let i = 0; i < a.glyphs.length; i++) {
+    const ga = a.glyphs.get(i), gb = out.glyphs.get(i);
+    assert.equal(gb.unicode || 0, ga.unicode || 0, `رمز الخانة ${i} (${ga.name})`);
+    assert.equal(gb.advanceWidth, ga.advanceWidth, `عرض الخانة ${i}`);
+    const ba = inkBox(ga, a.unitsPerEm), bb = inkBox(gb, out.unitsPerEm);
+    assert.equal(!!ba, !!bb, `وجود رسم الخانة ${i} (${ga.name})`);
+    if (ba && bb) {
+      const d = Math.max(...ba.map((v, k) => Math.abs(v - bb[k])));
+      assert.ok(d <= 12, `رسم الخانة ${i} (${ga.name}) انحرف ${d.toFixed(1)} وحدة`);
+      if (d > 1.5) drifted.push(ga.name);
+    }
+  }
+  // انحراف طفيف (حتى 12 وحدة من 2048) في عدد ضئيل جداً من المحارف الغريبة (تيفيناغ ونطاق خاص) موثّق؛ والبقية مطابقة
+  assert.ok(drifted.length <= 10, `محارف منحرفة: ${drifted.join(',')}`);
+});
