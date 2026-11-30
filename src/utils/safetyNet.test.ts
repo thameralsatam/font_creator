@@ -95,9 +95,7 @@ test('ثبات الدورة: تصدير ثم استيراد ثم تصدير يع
   assert.deepEqual(Object.entries(dist).filter(([, d]) => d > OUTLINE_TOL), []);
 });
 
-// خلل معروف اكتشفته هذه الشبكة (K14): transformContour يزيح المقابض أيضاً مع أنها نسبية إلى العقدة
-// (contourToOT: a.x + handleOut.x)، فتتشوه منحنيات أي مكوّن مُزاح. todo حتى يُصلَح في طلب مستقل، فلا يفشل التشغيل ولا يُنسى.
-test('مكوّن على محرف من خط حقيقي: يُصدَّر رسمه مطابقاً لرسم المصدر مزاحاً، وأرقام المحارف الأصلية ثابتة', { skip: SKIP_PY, todo: 'K14: إزاحة المكوّن تشوّه المنحنيات (المقابض نسبية)' }, async () => {
+test('مكوّن على محرف من خط حقيقي: يُصدَّر رسمه مطابقاً لرسم المصدر مزاحاً، وأرقام المحارف الأصلية ثابتة', opts, async () => {
   const imp = await importFontBuffer(bytes(), 'dejavu-subset.ttf');
   const p = imp.project;
   const src = p.glyphs.find((g) => g.unicode === 'U+0628')!;

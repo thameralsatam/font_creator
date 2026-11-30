@@ -11,7 +11,7 @@ import { glyphToSvg } from './svgGlyph';
 import type { FontProject, Glyph } from '../types/font';
 
 const nd = (id: string, x: number, y: number) => ({ id, x, y, kind: 'corner' as const, handleIn: null, handleOut: null });
-const curve = (id: string, x: number, y: number) => ({ id, x, y, kind: 'smooth' as const, handleIn: { x: x - 20, y }, handleOut: { x: x + 20, y } });
+const curve = (id: string, x: number, y: number) => ({ id, x, y, kind: 'smooth' as const, handleIn: { x: -20, y: 0 }, handleOut: { x: 20, y: 0 } }); // المقابض نسبية إلى العقدة
 const box = (id: string, x: number, y: number, w: number, h: number) => ({
   id, closed: true, nodes: [nd(id + 'a', x, y), nd(id + 'b', x + w, y), nd(id + 'c', x + w, y + h), nd(id + 'd', x, y + h)],
 });
@@ -72,8 +72,30 @@ test('resolveGlyph: بلا مكوّنات يعيد المحرف نفسه، وم�
   assert.equal(r.contours.length, 2);
   assert.equal(r.contours[1].nodes[0].x, 250);
   assert.equal(r.contours[1].nodes[0].y, 400);
-  assert.deepEqual(r.contours[1].nodes[0].handleOut, { x: 270, y: 400 });
+  assert.deepEqual(r.contours[1].nodes[0].handleOut, { x: 20, y: 0 }, 'المقابض نسبية إلى العقدة فلا تُزاح');
   assert.equal(composite.glyphs[2].contours.length, 1, 'الأصل لا يتغير');
+});
+
+test('K14: إزاحة المكوّن تحرّك العقد فقط وتترك المقابض النسبية كما هي (حل، فك، تصدير مسطّح)', () => {
+  const { composite, dot } = projects();
+  const h = { x: 37, y: -12 };
+  dot.contours = [{ id: 'cv', closed: true, nodes: [
+    { id: 'n1', x: 10, y: 20, kind: 'smooth' as const, handleIn: { x: -h.x, y: -h.y }, handleOut: h },
+    nd('n2', 110, 20), { id: 'n3', x: 110, y: 120, kind: 'smooth' as const, handleIn: { x: 5, y: -9 }, handleOut: null }, nd('n4', 10, 120),
+  ] }];
+  const proj = { ...composite, glyphs: composite.glyphs.map((g) => (g.id === dot.id ? dot : g)) };
+  const user = proj.glyphs[2];
+  const comp = user.components!.find((c) => c.ref === dot.id)!;
+  const moved = resolveGlyph(proj, user).contours.find((c) => c.nodes.some((n) => n.id.endsWith(':n1')))!;
+  const n1 = moved.nodes[0], n3 = moved.nodes[2];
+  assert.equal(n1.x, 10 + comp.dx);
+  assert.equal(n1.y, 20 + comp.dy);
+  assert.deepEqual(n1.handleIn, { x: -h.x, y: -h.y });
+  assert.deepEqual(n1.handleOut, h);
+  assert.deepEqual(n3.handleIn, { x: 5, y: -9 });
+  assert.equal(n3.handleOut, null);
+  const detached = detachComponents(proj, user).contours.find((c) => c.nodes.some((n) => n.x === 10 + comp.dx && n.y === 20 + comp.dy))!;
+  assert.deepEqual(detached.nodes[0].handleOut, h, 'الفك يحفظ المقابض كما هي');
 });
 
 test('مرجع معلّق أو دائري لا يُسقط الحل', () => {
