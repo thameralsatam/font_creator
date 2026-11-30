@@ -145,6 +145,8 @@ export interface FontProject {
   cascades?: CascadeRule[];
   /** يوجد فقط للمشاريع المستوردة من ملف خط. */
   source?: SourceLayout;
+  /** ترتيب محارف الخط المستورد في ملفه الأصلي (معرّفات، بلا .notdef). يُستعمل عند التصدير؛ الغائب يعني الفرز بالرمز. */
+  glyphOrder?: string[];
   /** قيم OS/2 الأصلية للخط المستورد (الوزن وfsSelection) مع اسم نمطه وقت الاستيراد، لتبقى كما هي ما لم يغيّر المستخدم النمط. */
   os2Origin?: {
     weight: number;
