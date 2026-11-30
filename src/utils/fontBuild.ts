@@ -423,7 +423,23 @@ export async function buildFontBuffer(raw: FontProject): Promise<ArrayBuffer> {
     .filter((g) => parseUnicode(g.unicode) !== null)
     .sort((a, b) => (parseUnicode(a.unicode) ?? 0) - (parseUnicode(b.unicode) ?? 0));
   const without = project.glyphs.filter((g) => parseUnicode(g.unicode) === null);
-  let glyphs = [notdef, ...[...withCode, ...without].map((g) => glyphToOT(ot, g))];
+  // خط مستورد: يبقى ترتيب ملفه الأصلي (glyphOrder) ثم المحارف المضافة بترتيب المشروع؛ المعرّفات غير الموجودة تُتجاهل
+  const ordered = ((): Glyph[] => {
+    if (!project.glyphOrder?.length) return [...withCode, ...without];
+    const byId = new Map(project.glyphs.map((g) => [g.id, g]));
+    const seen = new Set<string>();
+    const out: Glyph[] = [];
+    for (const id of project.glyphOrder) {
+      const g = byId.get(id);
+      if (g && !seen.has(id)) {
+        seen.add(id);
+        out.push(g);
+      }
+    }
+    for (const g of project.glyphs) if (!seen.has(g.id)) out.push(g);
+    return out;
+  })();
+  let glyphs = [notdef, ...ordered.map((g) => glyphToOT(ot, g))];
   if (source) {
     // مع الجداول الأصلية يبقى ترتيب المحارف كما في الملف الأصلي، فتبقى أرقامها صالحة داخل الجداول
     const byId = new Map(project.glyphs.map((g) => [g.id, g]));
@@ -824,6 +840,8 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
   }
   if (!validateMetrics(metrics).isValid) notes.push(t('مقاييس الخط المستورد غير متناسقة، راجعها من نافذة المقاييس.'));
   project.glyphs = glyphs;
+  // ترتيب المحارف في الملف الأصلي (بلا .notdef) ليبقى عند التصدير حتى بلا جداول تنضيد
+  project.glyphOrder = glyphs.map((g) => g.id);
   if (rawBuffer) {
     // نحفظ مكان كل محرف والجداول الأصلية لنعيد كتابتها كما هي عند التصدير بلا فقد
     const idByName = new Map(glyphs.map((g) => [g.name, g.id]));
