@@ -89,6 +89,11 @@ export const GlyphEditModal: React.FC<GlyphEditModalProps> = ({ glyph, glyphs, o
             placeholder="U+0641"
             className="field font-mono"
           />
+          {!!glyph.alsoUnicode?.length && (
+            <p className="mt-1 text-xs text-ink-soft" data-testid="also-unicode">
+              {t('يخدم أيضاً: {codes}', { codes: glyph.alsoUnicode.join('، ') })}
+            </p>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>

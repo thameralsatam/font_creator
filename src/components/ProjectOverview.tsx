@@ -64,7 +64,7 @@ interface ProjectOverviewProps {
   onSetGlyphSvg: (glyphId: string, contours: Contour[], advanceWidth: number) => void;
   onRestoreGlyphs: (items: Array<{ glyph: Glyph; index: number }>, relink?: Glyph[]) => void;
   otherProjects: FontProject[];
-  onCopyToProject: (targetId: string, glyphIds: string[], replace: boolean) => { added: number; replaced: number; skipped: number } | null;
+  onCopyToProject: (targetId: string, glyphIds: string[], replace: boolean) => { added: number; replaced: number; skipped: number; droppedCodes?: number } | null;
   onApplySvgBatch: (
     adds: Array<{ data: NewGlyphData; contours: Contour[]; advanceWidth: number }>,
     replaces: Array<{ id: string; contours: Contour[]; advanceWidth: number }>
@@ -517,7 +517,7 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = (props) => {
             const r = props.onCopyToProject(targetId, [...picked], replace);
             setShowCopy(false);
             if (!r) return;
-            const parts = [r.added && t('أُضيف {n}', { n: r.added }), r.replaced && t('استُبدل {n}', { n: r.replaced }), r.skipped && t('تُخطي {n}', { n: r.skipped })].filter(Boolean);
+            const parts = [r.added && t('أُضيف {n}', { n: r.added }), r.replaced && t('استُبدل {n}', { n: r.replaced }), r.skipped && t('تُخطي {n}', { n: r.skipped }), r.droppedCodes && t('أُسقط {n} رمز إضافي متعارض', { n: r.droppedCodes })].filter(Boolean);
             setNote(parts.join(t('، ')) || t('لم يتغير شيء'));
             window.setTimeout(() => setNote(null), 4000);
             stopSelecting();

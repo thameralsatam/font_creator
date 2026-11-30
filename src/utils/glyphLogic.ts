@@ -23,11 +23,16 @@ export function validateGlyphEdit(all: Glyph[], glyphId: string, data: GlyphMeta
 }
 
 export function applyGlyphMeta(glyph: Glyph, data: GlyphMeta): Glyph {
+  const unicode = data.unicode.trim().toUpperCase();
+  const { alsoUnicode, ...rest } = glyph;
+  // الرمز الرئيسي الجديد لا يبقى مكرراً بين الإضافية
+  const also = (alsoUnicode ?? []).filter((u) => u.toUpperCase() !== unicode);
   return {
-    ...glyph,
+    ...rest,
+    ...(also.length ? { alsoUnicode: also } : {}),
     char: data.char,
     name: data.name.trim(),
-    unicode: data.unicode.trim().toUpperCase(),
+    unicode,
     category: data.category,
     form: data.form,
   };
@@ -43,8 +48,10 @@ export function uniqueCopyName(all: Glyph[], base: string): string {
 
 /** نسخة من المحرف برسم مستقل (معرّفات جديدة). اليونيكود يُترك فارغاً لأنه لا يتكرر. */
 export function duplicateGlyph(all: Glyph[], glyphId: string): Glyph | null {
-  const src = all.find((g) => g.id === glyphId);
-  if (!src) return null;
+  const found = all.find((g) => g.id === glyphId);
+  if (!found) return null;
+  // الرموز الإضافية لا تُنسخ كما لا يُنسخ الرمز الرئيسي: الرمز لا يتكرر
+  const { alsoUnicode: _also, ...src } = found;
   return {
     ...src,
     id: uid('glyph'),
@@ -88,6 +95,8 @@ export interface CopyResult {
   added: number;
   replaced: number;
   skipped: number;
+  /** رموز إضافية أُسقطت لأنها تتعارض مع رمز محرف آخر في المشروع الهدف. */
+  droppedCodes: number;
 }
 
 /** ينسخ محارف إلى قائمة محارف مشروع آخر. المطابقة بالاسم أو برمز اليونيكود: إما يستبدل الموجود أو يتخطاه. */
@@ -96,17 +105,36 @@ export function copyGlyphsInto(target: Glyph[], src: Glyph[], replace: boolean):
   let added = 0;
   let replaced = 0;
   let skipped = 0;
+  let droppedCodes = 0;
+  // الرموز المستعملة في الهدف (رئيسية وإضافية) لإسقاط الإضافي المتعارض من المنسوخ
+  const used = new Set<string>();
+  const markUsed = (x: Glyph) => {
+    if (x.unicode) used.add(x.unicode.toUpperCase());
+    for (const u of x.alsoUnicode ?? []) used.add(u.toUpperCase());
+  };
+  next.forEach(markUsed);
+  const withoutClashes = (x: Glyph): Glyph => {
+    const keep = (x.alsoUnicode ?? []).filter((u) => !used.has(u.toUpperCase()));
+    droppedCodes += (x.alsoUnicode?.length ?? 0) - keep.length;
+    const { alsoUnicode: _a, ...rest } = x;
+    return keep.length ? { ...rest, alsoUnicode: keep } : rest;
+  };
   for (const g of src) {
     const i = next.findIndex((t) => t.name === g.name || (!!g.unicode && t.unicode.toUpperCase() === g.unicode.toUpperCase()));
     if (i === -1) {
-      next.push(cloneGlyphFresh(g));
+      next.push(withoutClashes(cloneGlyphFresh(g)));
+      markUsed(next[next.length - 1]);
       added++;
     } else if (replace) {
-      next[i] = { ...cloneGlyphFresh(g), id: next[i].id };
+      // الرموز الإضافية للمحرف المستبدَل نفسه لا تُعدّ تعارضاً (تُستبدل معه)
+      const old = next[i];
+      for (const u of old.alsoUnicode ?? []) used.delete(u.toUpperCase());
+      next[i] = withoutClashes({ ...cloneGlyphFresh(g), id: old.id });
+      markUsed(next[i]);
       replaced++;
     } else skipped++;
   }
-  return { glyphs: next, added, replaced, skipped };
+  return { glyphs: next, added, replaced, skipped, droppedCodes };
 }
 
 /** هل المحرف جاهز؟ له مسار مغلق واحد على الأقل، أو هو فراغ بطبيعته. */

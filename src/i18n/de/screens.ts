@@ -96,6 +96,8 @@ const d: Dict = {
   'تنظيف': 'Aufräumen',
   'تنفيذ': 'Ausführen',
   'تُخطي {n}': '{n} übersprungen',
+  'أُسقط {n} رمز إضافي متعارض': '{n} zusätzliche(r) Unicode-Wert(e) wegen Konflikt entfernt',
+  'يخدم أيضاً: {codes}': 'Dient auch für: {codes}',
   'جارٍ التحميل...': 'Wird geladen …',
   'جارٍ القراءة': 'Wird gelesen',
   'جارٍ بناء الخط...': 'Schrift wird erstellt …',

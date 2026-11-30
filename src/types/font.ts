@@ -57,6 +57,8 @@ export interface Glyph {
   id: string;
   name: string;
   unicode: string; // مثل U+0627، أو نص فارغ للأشكال غير المرمّزة
+  /** رموز إضافية يخدمها المحرف نفسه (مثل U+00A0 مع المسافة)، مرتّبة. الحقل اختياري فتبقى المشاريع القديمة صالحة. */
+  alsoUnicode?: string[];
   char: string;
   category: GlyphCategory;
   form: GlyphForm;

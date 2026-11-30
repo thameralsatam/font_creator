@@ -80,7 +80,7 @@ export function validateNewGlyph(
   }
   if (
     data.unicode &&
-    existing.some((g) => g.unicode.toUpperCase() === data.unicode.toUpperCase())
+    existing.some((g) => g.unicode.toUpperCase() === data.unicode.toUpperCase() || (g.alsoUnicode ?? []).some((u) => u.toUpperCase() === data.unicode.toUpperCase()))
   ) {
     return t('يوجد محرف بنفس نقطة اليونيكود في هذا المشروع.');
   }
