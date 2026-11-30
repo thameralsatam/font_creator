@@ -114,8 +114,8 @@ export function checkProject(raw: FontProject): BuildReport {
   if (wideMarks.length) warnings.push(t('علامات تشكيل لها عرض غير صفري (قد تأخذ حيزاً في برامج قديمة): {names}.', { names: list(wideMarks.map((g) => g.name)) }));
   const byCode = new Map<number, string[]>();
   glyphs.forEach((g) => {
-    const c = parseUnicode(g.unicode);
-    if (c !== null) byCode.set(c, [...(byCode.get(c) ?? []), g.name]);
+    const own = new Set([g.unicode, ...(g.alsoUnicode ?? [])].map(parseUnicode));
+    for (const c of own) if (c !== null) byCode.set(c, [...(byCode.get(c) ?? []), g.name]);
   });
   const dupCode = [...byCode.values()].filter((v) => v.length > 1);
   if (dupCode.length) warnings.push(t('محارف تشترك في رمز يونيكود واحد (يُعتمد أحدها فقط): {names}.', { names: list(dupCode.map((v) => v.join(isRtl() ? ' و ' : ' & '))) }));
@@ -206,6 +206,9 @@ export function glyphToOT(ot: OT, g: Glyph) {
     advanceWidth: Math.max(0, Math.round(g.advanceWidth)),
     path,
   });
+  // الرموز الإضافية لا تعرفها المكتبة: تُحمل على الكائن ويقرؤها جدول cmap الخاص بنا
+  const extra = (g.alsoUnicode ?? []).map(parseUnicode).filter((c): c is number => c !== null && c !== cp);
+  if (extra.length) (glyph as unknown as { extraUnicodes: number[] }).extraUnicodes = extra;
   // المكتبة لا تقرأ الحافة اليسرى من خيارات البناء، فتُسند بعده (وإلا كُتبت 0 في hmtx)
   glyph.leftSideBearing = lsbOf(path);
   return glyph;
@@ -271,13 +274,16 @@ function groupCmapRuns(entries: Array<{ cp: number; gid: number }>): CmapRun[] {
  * يبني جدول cmap مباشرةً بتجميع النطاقات المتصلة (Format 4 لـ BMP وFormat 12 عند وجود رموز >= U+FFFF
  * أو تجاوز سعة طول Format 4)، مما يتفادى الترتيب التربيعي والتسلسل البطيء داخل opentype.js.
  */
-export function buildUnicodeCmap(glyphs: ReadonlyArray<{ unicode?: number }>): Uint8Array {
+export function buildUnicodeCmap(glyphs: ReadonlyArray<{ unicode?: number; extraUnicodes?: number[] }>): Uint8Array {
   const byCode = new Map<number, number>();
+  const valid = (cp: unknown): cp is number => typeof cp === 'number' && Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff;
+  // الإضافية أولاً (الأول يغلب بين إضافيين متعارضين)، ثم الرئيسية فتتقدم على أي إضافي متعارض
+  for (let gid = 1; gid < glyphs.length; gid++) {
+    for (const cp of glyphs[gid].extraUnicodes ?? []) if (valid(cp) && !byCode.has(cp)) byCode.set(cp, gid);
+  }
   for (let gid = 1; gid < glyphs.length; gid++) {
     const cp = glyphs[gid].unicode;
-    if (typeof cp === 'number' && Number.isInteger(cp) && cp > 0 && cp <= 0x10ffff) {
-      byCode.set(cp, gid);
-    }
+    if (valid(cp)) byCode.set(cp, gid);
   }
   const entries: Array<{ cp: number; gid: number }> = [];
   for (const [cp, gid] of byCode) entries.push({ cp, gid });
@@ -291,7 +297,13 @@ export function buildUnicodeCmap(glyphs: ReadonlyArray<{ unicode?: number }>): U
   const allRuns = includeFormat12 ? groupCmapRuns(entries) : [];
   const format12Len = includeFormat12 ? 16 + 12 * allRuns.length : 0;
 
-  const numTables = (includeFormat4 ? 1 : 0) + (includeFormat12 ? 1 : 0);
+  // سجلات: منصة Unicode ثم Windows، وكل زوج يشير إلى الجدول نفسه (لا تكرار للبيانات). (0,4) لا يكون إلا مع الصيغة 12.
+  const records: Array<[number, number, 'f4' | 'f12']> = [];
+  if (includeFormat4) records.push([0, 3, 'f4']);
+  if (includeFormat12) records.push([0, 4, 'f12']);
+  if (includeFormat4) records.push([3, 1, 'f4']);
+  if (includeFormat12) records.push([3, 10, 'f12']);
+  const numTables = records.length;
   const headerLen = 4 + 8 * numTables;
   const f4Offset = includeFormat4 ? headerLen : 0;
   const f12Offset = includeFormat12 ? headerLen + (includeFormat4 ? format4Len : 0) : 0;
@@ -300,18 +312,11 @@ export function buildUnicodeCmap(glyphs: ReadonlyArray<{ unicode?: number }>): U
 
   dv.setUint16(0, 0);
   dv.setUint16(2, numTables);
-  let recOff = 4;
-  if (includeFormat4) {
-    dv.setUint16(recOff, 3);
-    dv.setUint16(recOff + 2, 1);
-    dv.setUint32(recOff + 4, f4Offset);
-    recOff += 8;
-  }
-  if (includeFormat12) {
-    dv.setUint16(recOff, 3);
-    dv.setUint16(recOff + 2, 10);
-    dv.setUint32(recOff + 4, f12Offset);
-  }
+  records.forEach(([plat, enc, kind], i) => {
+    dv.setUint16(4 + 8 * i, plat);
+    dv.setUint16(6 + 8 * i, enc);
+    dv.setUint32(8 + 8 * i, kind === 'f4' ? f4Offset : f12Offset);
+  });
 
   if (includeFormat4) {
     const segCountX2 = segCount * 2;
@@ -368,7 +373,7 @@ export function buildUnicodeCmap(glyphs: ReadonlyArray<{ unicode?: number }>): U
 export function os2Overrides(
   m: FontMetrics,
   subfamily: string,
-  glyphs: Array<{ getBoundingBox(): { y1: number; y2: number }; unicode?: number }>,
+  glyphs: Array<{ getBoundingBox(): { y1: number; y2: number }; unicode?: number; extraUnicodes?: number[] }>,
   origin?: FontProject['os2Origin']
 ) {
   const keep = origin && origin.subfamily.trim() === subfamily.trim() ? origin : null;
@@ -382,7 +387,11 @@ export function os2Overrides(
   }
   const cp = origin?.codePage ?? codePagesFor(glyphs.map((g) => g.unicode ?? 0).filter((u) => u > 0));
   const spaceChar = glyphs.some((g) => g.unicode === 0x20) ? 32 : 0;
+  // نطاق الرموز يشمل الإضافية أيضاً (الحقل 16 بتاً فيُقصّ عند U+FFFF)
+  const all = glyphs.flatMap((g) => [g.unicode ?? 0, ...(g.extraUnicodes ?? [])]).filter((u) => u > 0);
+  const range = all.length ? { usFirstCharIndex: Math.min(Math.min(...all), 0xffff), usLastCharIndex: Math.min(Math.max(...all), 0xffff) } : {};
   return {
+    ...range,
     sxHeight: m.xHeight,
     sCapHeight: m.capHeight,
     sTypoAscender: m.ascender,
@@ -779,6 +788,12 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
     }
     contours = fixDirections(contours);
     if (cp !== null) codes.add(cp);
+    // باقي رموز المحرف في جدول cmap الأصلي تُحفظ بدل أن تضيع؛ ما سبق لمحرف آخر لا يتكرر
+    const rawCodes = (g as unknown as { unicodes?: number[] }).unicodes ?? [];
+    const also = [...new Set(rawCodes)]
+      .filter((u) => Number.isInteger(u) && u > 0 && u <= 0x10ffff && u !== cp && !codes.has(u))
+      .sort((a, b) => a - b);
+    also.forEach((u) => codes.add(u));
     const name = cleanName(g.name ?? undefined, cp, taken, i);
     nameByIndex.set(i, name);
     const glyph = createGlyph({
@@ -793,7 +808,7 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
       })(),
       advanceWidth: Math.min(Math.max(0, Math.round(g.advanceWidth ?? 0)), upm * 2),
     });
-    glyphs.push({ ...glyph, contours });
+    glyphs.push({ ...glyph, contours, ...(also.length ? { alsoUnicode: also.map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`) } : {}) });
   }
 
   if (rejected.length) {

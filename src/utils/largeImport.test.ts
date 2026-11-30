@@ -193,12 +193,20 @@ test('محرف بإحداثيات خارج المدى يرفض الخط كامل
 });
 
 test('buildUnicodeCmap: Format 4 وFormat 12 والنطاقات المتصلة والرموز خارج BMP وتجاوز سعة Format 4', () => {
+  // سجلات الجدول: [المنصة، الترميز، الإزاحة]. منصة Unicode (0,3) و(0,4) تشير إلى الجدولين نفسهما مع Windows
+  const recs = (u: Uint8Array) => {
+    const d = new DataView(u.buffer);
+    return Array.from({ length: d.getUint16(2) }, (_, k) => ({ id: `${d.getUint16(4 + 8 * k)},${d.getUint16(6 + 8 * k)}`, off: d.getUint32(8 + 8 * k) }));
+  };
+  const at = (u: Uint8Array, id: string) => recs(u).find((r) => r.id === id)!.off;
+
   // 1) خالٍ من الرموز: يخرج جدول Format 4 صالحاً بمقطع النهاية فقط
   const emptyCmap = buildUnicodeCmap([{ unicode: 0 }]);
   const edv = new DataView(emptyCmap.buffer);
-  assert.equal(edv.getUint16(2), 1);
-  assert.equal(edv.getUint16(12), 4);
-  assert.equal(edv.getUint16(18), 2); // segCountX2 = 2
+  assert.deepEqual(recs(emptyCmap).map((r) => r.id), ['0,3', '3,1']);
+  assert.equal(at(emptyCmap, '0,3'), at(emptyCmap, '3,1'), 'السجلان يشيران إلى الجدول نفسه');
+  assert.equal(edv.getUint16(at(emptyCmap, '3,1')), 4);
+  assert.equal(edv.getUint16(at(emptyCmap, '3,1') + 6), 2); // segCountX2 = 2
 
   // 2) نطاق متصل في BMP + فجوة + رمز مكرر + خارج BMP
   const mixed = buildUnicodeCmap([
@@ -213,26 +221,23 @@ test('buildUnicodeCmap: Format 4 وFormat 12 والنطاقات المتصلة �
     { unicode: 0x20001 }, // gid 8 (متصل مع 0x20000)
   ]);
   const mdv = new DataView(mixed.buffer);
-  assert.equal(mdv.getUint16(2), 2); // Format 4 + Format 12
-  assert.equal(mdv.getUint16(4), 3); assert.equal(mdv.getUint16(6), 1);
-  assert.equal(mdv.getUint16(12), 3); assert.equal(mdv.getUint16(14), 10);
-  const f4Off = mdv.getUint32(8);
+  assert.deepEqual(recs(mixed).map((r) => r.id), ['0,3', '0,4', '3,1', '3,10']);
+  assert.equal(at(mixed, '0,4'), at(mixed, '3,10'));
+  const f4Off = at(mixed, '3,1');
   assert.equal(mdv.getUint16(f4Off), 4);
   assert.equal(mdv.getUint16(f4Off + 6), 6); // 2 runs (0x41..0x43, 0x628) + terminator = 3 -> segCountX2 = 6
-  const f12Off = mdv.getUint32(16);
+  const f12Off = at(mixed, '3,10');
   assert.equal(mdv.getUint16(f12Off), 12);
   assert.equal(mdv.getUint32(f12Off + 12), 4); // (0x41..0x43), (0x628), (0x1F600), (0x20000..0x20001)
 
-  // 3) أكثر من 8189 مقطعاً متقطعاً في BMP يتفادى فيض uint16 بالانتقال إلى Format 12 فقط
+  // 3) أكثر من 8189 مقطعاً متقطعاً في BMP يتفادى فيض uint16 بالانتقال إلى Format 12 فقط (بلا (0,3))
   const fragmented: Array<{ unicode?: number }> = [{}];
   for (let i = 0; i < 8200; i++) fragmented.push({ unicode: 0x100 + i * 2 });
   const bigCmap = buildUnicodeCmap(fragmented);
   const bdv = new DataView(bigCmap.buffer);
-  assert.equal(bdv.getUint16(2), 1);
-  assert.equal(bdv.getUint16(4), 3);
-  assert.equal(bdv.getUint16(6), 10);
-  assert.equal(bdv.getUint16(12), 12);
-  assert.equal(bdv.getUint32(24), 8200);
+  assert.deepEqual(recs(bigCmap).map((r) => r.id), ['0,4', '3,10']);
+  assert.equal(bdv.getUint16(at(bigCmap, '3,10')), 12);
+  assert.equal(bdv.getUint32(at(bigCmap, '3,10') + 12), 8200);
 });
 
 test('تصدير واستيراد خط يحوي رموز BMP ورموزاً خارج BMP مع GSUB وGPOS وGDEF وترتيب محارف كامل', async () => {
