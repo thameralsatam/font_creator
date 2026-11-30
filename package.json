@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/*/*.test.ts"
+    "test": "tsx --test src/*/*.test.ts",
+    "test:e2e": "tsx --test e2e/*.e2e.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
@@ -33,6 +34,7 @@
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.28.0",
+    "playwright": "1.63.0",
     "tailwindcss": "^4.3.3",
     "ts-parser": "npm:typescript@^5.9.3",
     "tsx": "^4.23.15",
