@@ -12,11 +12,10 @@ type Lookup = (id: string) => Glyph | undefined;
 
 function transformContour(c: Contour, comp: GlyphComponent, id: (old: string) => string): Contour {
   const { dx, dy } = comp;
-  const mv = (v: { x: number; y: number } | null) => (v ? { x: v.x + dx, y: v.y + dy } : null);
   return {
     id: id(c.id),
     closed: c.closed,
-    nodes: c.nodes.map((n) => ({ ...n, id: id(n.id), x: n.x + dx, y: n.y + dy, handleIn: mv(n.handleIn), handleOut: mv(n.handleOut) })),
+    nodes: c.nodes.map((n) => ({ ...n, id: id(n.id), x: n.x + dx, y: n.y + dy, handleIn: n.handleIn && { ...n.handleIn }, handleOut: n.handleOut && { ...n.handleOut } })), // المقابض نسبية إلى العقدة فلا تُزاح,
   };
 }
 
