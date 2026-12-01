@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Download, Type } from 'lucide-react';
 import { type FontProject } from '../types/font';
 import { downloadBlob } from '../utils/download';
-import { buildFontBuffer, checkProject, fontFileName, toWoff2 } from '../utils/fontBuild';
+import { type BuildNotes, buildFontBuffer, checkProject, fontFileName, toWoff2 } from '../utils/fontBuild';
 import { t } from '../i18n';
 import { Button } from './ui/Button';
 import { Modal } from './ui/Modal';
@@ -16,6 +16,7 @@ interface ExportModalProps {
 export const ExportModal: React.FC<ExportModalProps> = ({ onClose, project }) => {
   const [building, setBuilding] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
+  const [buildWarnings, setBuildWarnings] = useState<string[]>([]);
   const report = useMemo(() => checkProject(project), [project]);
   const [format, setFormat] = useState<'otf' | 'woff2'>('otf');
   const fileName = useMemo(() => {
@@ -26,15 +27,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({ onClose, project }) =>
   const downloadFont = async () => {
     setBuilding(true);
     setBuildError(null);
+    setBuildWarnings([]);
     try {
-      const buf = await buildFontBuffer(project);
+      const notes: BuildNotes = { warnings: [] };
+      const buf = await buildFontBuffer(project, notes);
       if (format === 'woff2') {
         const w = await toWoff2(buf);
         downloadBlob(new Blob([w as BlobPart], { type: 'font/woff2' }), fileName);
       } else {
         downloadBlob(new Blob([buf], { type: 'font/otf' }), fileName);
       }
-      onClose();
+      // تحذيرات البناء (مثل تعذّر دمج التقارب في الجدول الأصلي) تُعرض والنافذة مفتوحة بدل أن تُغلق فيضيع التحذير
+      if (notes.warnings.length) setBuildWarnings(notes.warnings);
+      else onClose();
     } catch {
       setBuildError(t('تعذّر بناء ملف الخط. راجع المحارف وحاول من جديد.'));
     } finally {
@@ -89,7 +94,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ onClose, project }) =>
         </div>
 
         {/* تنبيهات وأخطاء الفحص */}
-        {(hasErrors || report.warnings.length > 0 || buildError) && (
+        {(hasErrors || report.warnings.length > 0 || buildError || buildWarnings.length > 0) && (
           <div role="alert" className="space-y-2 rounded-2xl border border-ink/20 bg-paper p-3.5 text-xs leading-relaxed">
             {[...report.errors, ...(buildError ? [buildError] : [])].map((msg) => (
               <p key={msg} className="flex items-start gap-2 text-rose-700">
@@ -97,7 +102,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({ onClose, project }) =>
                 <span>{msg}</span>
               </p>
             ))}
-            {report.warnings.map((msg) => (
+            {[...buildWarnings, ...report.warnings].map((msg) => (
               <p key={msg} className="flex items-start gap-2 text-ink-soft">
                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-ink/40" />
                 <span>{msg}</span>

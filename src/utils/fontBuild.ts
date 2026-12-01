@@ -15,7 +15,7 @@ import { presentationForm } from './arabicForms';
 import { projectRules } from './feaParse';
 import { exportAnchorChecks, joinEdgeChecks } from './exportChecks';
 import { infoOf, parseVersion, resolveInfo, safePsName, styleOf } from './fontInfo';
-import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, bytesToBase64, collectPositioning, injectTables, mergeCascadeIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
+import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
 import { coordRange, fixDirections, wrongDirectionCount } from './pathEdit';
 import { isRtl, t } from '../i18n';
 
@@ -409,7 +409,12 @@ export function os2Overrides(
   };
 }
 
-export async function buildFontBuffer(raw: FontProject): Promise<ArrayBuffer> {
+/** ملاحظات يملؤها البناء ليعرضها المستدعي (مثل تعذّر دمج تعديلات التقارب في الجدول الأصلي). */
+export interface BuildNotes {
+  warnings: string[];
+}
+
+export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Promise<ArrayBuffer> {
   const project = flattenForExport(raw);
   const ot = await loadOpenType();
   const m = project.metrics;
@@ -528,7 +533,27 @@ export async function buildFontBuffer(raw: FontProject): Promise<ArrayBuffer> {
       const merged = mergeCascadeIntoGpos(raw.GPOS ?? new Uint8Array(0), casc) ?? (raw.GPOS ? null : buildGpos([], null, casc));
       if (merged) raw.GPOS = merged;
     }
-    const had = new Set(source.slots.map((x) => x.id));
+    // تعديلات التقارب الفردية تُضاف فروقاً فوق قيم الجدول الأصلي (ومنها قيم الفئات) ولا تستبدلها
+    const slotIds = new Set(source.slots.map((x) => x.id));
+    const liveIds = new Set(project.glyphs.map((x) => x.id));
+    const live = (gid: number) => gid >= source.slots.length || (source.slots[gid].id !== null && liveIds.has(source.slots[gid].id!));
+    const current = (project.kerning ?? []).flatMap((k) => {
+      const a = index.get(k.left);
+      const b = index.get(k.right);
+      return a !== undefined && b !== undefined ? [{ first: a, second: b, value: k.value }] : [];
+    });
+    if (current.length || raw.GPOS) {
+      const deltas = kerningDeltas(raw.GPOS ?? null, current, live);
+      if (deltas === null) {
+        // الأصلي غير مقروء: لا شيء استُورد منه، فالتحذير فقط إن أضاف المستخدم أزواجاً لن تُطبَّق
+        if (current.length) notes?.warnings.push(t('تعذّرت قراءة جدول المواضع الأصلي، فلم تُطبَّق تعديلات التقارب وصُدّر الجدول الأصلي كما هو.'));
+      } else if (deltas.length) {
+        const merged = raw.GPOS ? mergeKerningIntoGpos(raw.GPOS, deltas) : buildGpos(deltas, null);
+        if (merged) raw.GPOS = merged;
+        else notes?.warnings.push(t('تعذّر دمج تعديلات التقارب في جدول المواضع الأصلي لهذا الخط (بنية غير مدعومة أو حجم يتجاوز الحد)، فصُدّر الجدول الأصلي كما هو دون تعديلاتك.'));
+      }
+    }
+    const had = new Set(slotIds);
     // علامات التشكيل الأصلية تتموضع فوق المحارف المضافة بعد الاستيراد (بنقاط ارتكازها الجديدة وفئات الخط الأصلية)
     const labels = source.markClasses;
     const origMarks = labels && raw.GPOS ? readGposTable(raw.GPOS) : null;
