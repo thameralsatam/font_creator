@@ -45,6 +45,8 @@ const d: Dict = {
   'على بعض الحروف نقاط ارتكاز (فوق/تحت) لكن لا علامة تشكيل لها ارتكاز، فلن يُكتب تموضع التشكيل.': 'Einige Buchstaben haben Ankerpunkte (oben/unten), aber kein Vokalzeichen hat einen Ankerpunkt; die Positionierung der Vokalzeichen wird nicht geschrieben.',
   'لعلامات التشكيل نقاط ارتكاز لكن لا حرف لديه ارتكاز مقابل، فلن يُكتب تموضع التشكيل.': 'Vokalzeichen haben Ankerpunkte, aber kein Buchstabe hat den passenden Gegenpunkt; die Positionierung der Vokalzeichen wird nicht geschrieben.',
   'علامات تشكيل لها عرض غير صفري (قد تأخذ حيزاً في برامج قديمة): {names}.': 'Vokalzeichen mit Laufweite ungleich null (können in älteren Programmen Platz beanspruchen): {names}.',
+  'تعذّرت قراءة جدول المواضع الأصلي، فلم تُطبَّق تعديلات التقارب وصُدّر الجدول الأصلي كما هو.': 'Die ursprüngliche Positionierungstabelle konnte nicht gelesen werden. Ihre Kerning-Änderungen wurden nicht angewendet, die Originaltabelle wurde unverändert exportiert.',
+  'تعذّر دمج تعديلات التقارب في جدول المواضع الأصلي لهذا الخط (بنية غير مدعومة أو حجم يتجاوز الحد)، فصُدّر الجدول الأصلي كما هو دون تعديلاتك.': 'Ihre Kerning-Änderungen konnten nicht in die ursprüngliche Positionierungstabelle dieser Schrift eingefügt werden (nicht unterstützte Struktur oder zu große Tabelle). Die Originaltabelle wurde unverändert und ohne Ihre Änderungen exportiert.',
   'محارف تشترك في رمز يونيكود واحد (يُعتمد أحدها فقط): {names}.': 'Glyphen mit demselben Unicode-Wert (nur eine wird verwendet): {names}.',
   'أسماء محارف مكررة: {names}.': 'Doppelte Glyphennamen: {names}.',
   'نقاط متراكبة فوق بعضها في: {names}.': 'Übereinanderliegende Punkte in: {names}.',

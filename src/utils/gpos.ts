@@ -316,6 +316,8 @@ interface LayoutPlan {
 interface MergeOpts {
   /** الخطوط (scripts) التي تُوصَل بها الميزات الجديدة؛ null لكلها. يُنشأ الخط إن لم يوجد. */
   scripts: string[] | null;
+  /** مع reuse: لغة لا تحمل الميزة في الأصل لا تُوصَل بها (إلا إن خلا الجدول كله من الميزة). */
+  existingOnly?: boolean;
   /** إن وُجدت في اللغة ميزة بالوسم نفسه تُضاف البحوث إليها بدل إنشاء ميزة مكررة (المشكّل يأخذ أول ميزة بالوسم). */
   reuse: boolean;
 }
@@ -389,6 +391,8 @@ function mergeLayout(orig: Uint8Array, plan: (firstIndex: number) => LayoutPlan,
       const hit = opts.reuse ? idx.find((i) => order[i].tag === e.tag && order[i].old !== -1) : undefined;
       if (hit !== undefined) {
         for (const l of e.lookups) if (!order[hit].lookups.includes(l)) order[hit].lookups.push(l);
+      } else if (opts.existingOnly && feats.some((f) => f.tag === e.tag)) {
+        // لغة بلا هذه الميزة في الأصل: لا نضيف لها شيئاً لم يكن فيها
       } else {
         usedFresh.add(e.tag);
         if (!idx.includes(freshIdx(e.tag))) idx.push(freshIdx(e.tag));
@@ -542,6 +546,37 @@ export function mergeMarkBasesIntoGpos(orig: Uint8Array, lookups: MarkAnchors[])
       features: [{ tag: 'mark', lookups: lookups.map((_, i) => n + i) }],
     }),
     { scripts: null, reuse: true }
+  );
+}
+
+/**
+ * فروق التقارب بين ما يريده المستخدم (أزواج المشروع الحالية) وما في GPOS الأصلي (الأزواج الفردية التي استُوردت منه).
+ * القيمة المضافة = الحالية − الأصلية، وهي ما يُكتب في البحث الإضافي فيُجمع مع الأصلي عند التنضيد.
+ * `live` يحدد المحارف الموجودة فعلاً (أزواج المحارف المحذوفة تُهمل). يعيد null إن تعذّرت قراءة الأصلي.
+ */
+export function kerningDeltas(orig: Uint8Array | null, current: PairAdjust[], live: (gid: number) => boolean): PairAdjust[] | null {
+  const read = orig ? readGposTable(orig) : { pairs: [] as PairAdjust[] };
+  if (!read) return null;
+  const key = (a: number, b: number) => a * 65536 + b;
+  const base = new Map<number, number>();
+  for (const p of read.pairs) if (live(p.first) && live(p.second)) base.set(key(p.first, p.second), (base.get(key(p.first, p.second)) ?? 0) + p.value);
+  const cur = new Map<number, number>();
+  for (const p of current) if (live(p.first) && live(p.second)) cur.set(key(p.first, p.second), (cur.get(key(p.first, p.second)) ?? 0) + p.value);
+  const out: PairAdjust[] = [];
+  for (const k of new Set([...base.keys(), ...cur.keys()])) {
+    const d = (cur.get(k) ?? 0) - (base.get(k) ?? 0);
+    if (d !== 0) out.push({ first: Math.floor(k / 65536), second: k % 65536, value: d });
+  }
+  return out;
+}
+
+/** يدمج فروق التقارب في GPOS أصلي ببحث جديد يُلحق بعد البحوث الأصلية ويُوصَل بميزة kern الموجودة. */
+export function mergeKerningIntoGpos(orig: Uint8Array, deltas: PairAdjust[]): Uint8Array | null {
+  if (!deltas.length) return null;
+  return mergeLayout(
+    orig,
+    (n) => ({ lookups: [{ type: 2, feature: 'kern', subtables: pairSubtables(deltas) }], features: [{ tag: 'kern', lookups: [n] }] }),
+    { scripts: null, reuse: true, existingOnly: true }
   );
 }
 
