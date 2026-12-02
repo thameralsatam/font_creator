@@ -831,12 +831,13 @@ export function mergeRulesIntoGsub(orig: Uint8Array, add: GsubAdditions): Uint8A
 }
 
 /** جدول GDEF يصنّف المحارف: علامات التشكيل فئة 3، وغيرها أساس (فئة 1). */
-export function buildGdef(markGids: number[], totalGlyphs: number): Uint8Array | null {
-  if (markGids.length === 0) return null;
+export function buildGdef(markGids: number[], totalGlyphs: number, ligGids: number[] = []): Uint8Array | null {
+  if (markGids.length === 0 && ligGids.length === 0) return null;
   const marks = new Set(markGids);
+  const ligs = new Set(ligGids);
   const ranges: Array<[number, number, number]> = [];
   for (let g = 1; g < totalGlyphs; g++) {
-    const cls = marks.has(g) ? 3 : 1;
+    const cls = marks.has(g) ? 3 : ligs.has(g) ? 2 : 1;
     const last = ranges[ranges.length - 1];
     if (last && last[2] === cls && last[1] === g - 1) last[1] = g;
     else ranges.push([g, g, cls]);
@@ -845,6 +846,77 @@ export function buildGdef(markGids: number[], totalGlyphs: number): Uint8Array |
   ranges.forEach(([s, e, c]) => w.u16(s).u16(e).u16(c));
   const classDef = w.done();
   return new W().u16(1).u16(0).u16(12).u16(0).u16(0).u16(0).bytes(classDef).done();
+}
+
+/** يقرأ جدول ClassDef (الصيغة 1 أو 2) إلى خريطة محرف ← فئة. */
+function readClassDef(dv: DataView, o: number): Map<number, number> {
+  const out = new Map<number, number>();
+  const fmt = dv.getUint16(o);
+  if (fmt === 1) {
+    const start = dv.getUint16(o + 2);
+    const n = dv.getUint16(o + 4);
+    for (let i = 0; i < n; i++) {
+      const c = dv.getUint16(o + 6 + 2 * i);
+      if (c) out.set(start + i, c);
+    }
+  } else if (fmt === 2) {
+    const n = dv.getUint16(o + 2);
+    for (let i = 0; i < n; i++) {
+      const st = dv.getUint16(o + 4 + 6 * i);
+      const en = dv.getUint16(o + 6 + 6 * i);
+      const c = dv.getUint16(o + 8 + 6 * i);
+      if (c) for (let g = st; g <= en; g++) out.set(g, c);
+    }
+  } else throw new Error('classdef');
+  return out;
+}
+
+export interface GdefAddition {
+  gid: number;
+  /** 1 أساس، 2 ربطة، 3 علامة. */
+  cls: 1 | 2 | 3;
+}
+
+/**
+ * يدمج فئات محارف جديدة في GDEF أصلي دون المساس ببقية بنيته (قوائم الارتكاز ونقاط الربط وفئات المرفقات ومجموعات تصفية العلامات):
+ * يُلحق جدول GlyphClassDef جديداً بعد الأصلي ويُعاد توجيه حقله فقط، فتبقى كل الإزاحات الأخرى صالحة.
+ * فئة المحرف الأصلية لا تُستبدل أبداً؛ تُضاف الفئة فقط للمحارف التي لا فئة لها في الأصل.
+ * `unchanged` = لا شيء لإضافته (يُعاد الأصل بايتاً ببايت)، `failed` = بنية غير مدعومة أو تجاوز حد الإزاحة (يُعاد الأصل).
+ */
+export function mergeGdefClasses(orig: Uint8Array, add: GdefAddition[]): { table: Uint8Array; status: 'merged' | 'unchanged' | 'failed' } {
+  try {
+    const dv = new DataView(orig.buffer, orig.byteOffset, orig.byteLength);
+    if (orig.length < 12 || dv.getUint16(0) !== 1) return { table: orig, status: 'failed' };
+    const off = dv.getUint16(4);
+    const classes = off ? readClassDef(dv, off) : new Map<number, number>();
+    let changed = false;
+    for (const a of add) {
+      if (classes.has(a.gid)) continue;
+      classes.set(a.gid, a.cls);
+      changed = true;
+    }
+    if (!changed) return { table: orig, status: 'unchanged' };
+    const gids = [...classes.keys()].sort((a, b) => a - b);
+    const ranges: Array<[number, number, number]> = [];
+    for (const g of gids) {
+      const c = classes.get(g)!;
+      const last = ranges[ranges.length - 1];
+      if (last && last[2] === c && last[1] === g - 1) last[1] = g;
+      else ranges.push([g, g, c]);
+    }
+    const w = new W().u16(2).u16(ranges.length);
+    ranges.forEach(([st, en, c]) => w.u16(st).u16(en).u16(c));
+    const classDef = w.done();
+    const newOff = orig.length;
+    if (newOff > 0xffff) return { table: orig, status: 'failed' };
+    const out = new Uint8Array(orig.length + classDef.length);
+    out.set(orig, 0);
+    out.set(classDef, orig.length);
+    new DataView(out.buffer).setUint16(4, newOff);
+    return { table: out, status: 'merged' };
+  } catch {
+    return { table: orig, status: 'failed' };
+  }
 }
 
 /* ============================================================
@@ -918,6 +990,8 @@ export interface Positioning {
   /** علامات تتراكب فوق علامات: «العلامة المتعلقة» لها ارتكازها العادي، و«الحاملة» لها «فوق العلامة» أو «تحت العلامة». */
   markMarks: MarkAnchors | null;
   markGids: number[];
+  /** محارف الربطات (فئة 2 في GDEF). */
+  ligGids: number[];
   cascade: CascadeData | null;
 }
 
@@ -935,9 +1009,11 @@ export function collectPositioning(project: FontProject, gidOf: (name: string) =
   const marks: MarkAnchors = { marks: [], bases: [] };
   const markMarks: MarkAnchors = { marks: [], bases: [] };
   const markGids: number[] = [];
+  const ligGids: number[] = [];
   for (const g of project.glyphs) {
     const gid = gidOf(g.name);
     if (gid === undefined) continue;
+    if (g.category === 'ligature') ligGids.push(gid);
     const top = g.anchors.find((a) => a.name === 'top');
     const bottom = g.anchors.find((a) => a.name === 'bottom');
     if (g.category === 'diacritic') {
@@ -974,6 +1050,7 @@ export function collectPositioning(project: FontProject, gidOf: (name: string) =
     marks: marks.marks.length && marks.bases.length ? marks : null,
     markMarks: markMarks.marks.length && markMarks.bases.length ? markMarks : null,
     markGids,
+    ligGids,
     cascade: rules.length ? { rules, letters } : null,
   };
 }
