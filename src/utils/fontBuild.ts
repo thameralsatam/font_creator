@@ -15,7 +15,7 @@ import { presentationForm } from './arabicForms';
 import { projectRules } from './feaParse';
 import { exportAnchorChecks, joinEdgeChecks } from './exportChecks';
 import { infoOf, parseVersion, resolveInfo, safePsName, styleOf } from './fontInfo';
-import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
+import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeGdefClasses, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
 import { coordRange, fixDirections, wrongDirectionCount } from './pathEdit';
 import { isRtl, t } from '../i18n';
 
@@ -533,6 +533,27 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
       const merged = mergeCascadeIntoGpos(raw.GPOS ?? new Uint8Array(0), casc) ?? (raw.GPOS ? null : buildGpos([], null, casc));
       if (merged) raw.GPOS = merged;
     }
+    // فئات GDEF للمحارف المضافة بعد الاستيراد (علامات وربطات وأساسات) تُدمج في GDEF الأصلي دون استبدال فئاته ولا بقية بنيته
+    {
+      const had0 = new Set(source.slots.map((x) => x.id));
+      const fresh0 = project.glyphs.filter((g) => !had0.has(g.id) && index.get(g.name) !== undefined);
+      const clsOf = (g: Glyph): 1 | 2 | 3 => (g.category === 'diacritic' ? 3 : g.category === 'ligature' ? 2 : 1);
+      if (fresh0.length) {
+        if (raw.GDEF) {
+          const r = mergeGdefClasses(raw.GDEF, fresh0.map((g) => ({ gid: index.get(g.name)!, cls: clsOf(g) })));
+          if (r.status === 'failed') notes?.warnings.push(t('تعذّر دمج فئات المحارف المضافة (علامات أو ربطات) في جدول GDEF الأصلي (بنية غير مدعومة أو حجم يتجاوز الحد)، فصُدّر الجدول الأصلي كما هو وقد لا تُعامَل المحارف المضافة كعلامات أو ربطات في التنضيد.'));
+          else raw.GDEF = r.table;
+        } else if (fresh0.some((g) => clsOf(g) !== 1)) {
+          // خط بلا GDEF: برنامج التنضيد يستنتج العلامات من يونيكود؛ بعد إضافة GDEF لا استنتاج، فنصنّف العلامات الموجودة بيونيكود أيضاً
+          const isMark = (g: Glyph) => g.category === 'diacritic' || [g.unicode, ...(g.alsoUnicode ?? [])].some((u) => /^U\+[0-9A-F]+$/i.test(u) && /\p{M}/u.test(String.fromCodePoint(Number.parseInt(u.slice(2), 16))));
+          const gid = (g: Glyph) => index.get(g.name);
+          const marks = project.glyphs.filter(isMark).map(gid).filter((x): x is number => x !== undefined);
+          const ligs = project.glyphs.filter((g) => g.category === 'ligature').map(gid).filter((x): x is number => x !== undefined);
+          const built = buildGdef(marks, glyphs.length, ligs);
+          if (built) raw.GDEF = built;
+        }
+      }
+    }
     // تعديلات التقارب الفردية تُضاف فروقاً فوق قيم الجدول الأصلي (ومنها قيم الفئات) ولا تستبدلها
     const slotIds = new Set(source.slots.map((x) => x.id));
     const liveIds = new Set(project.glyphs.map((x) => x.id));
@@ -593,7 +614,7 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
   // إن وُجدت علامات في الخط فالتقارب يتجاوزها (IgnoreMarks) كي لا يقطعه التشكيل بين حرفين
   const gpos = buildGpos(pos.pairs, pos.marks, pos.cascade, pos.markMarks, pos.markGids.length ? 0x0008 : 0);
   // تصنيف العلامات في GDEF لازم لبرامج التنضيد حتى لو لم يوجد كيرننغ ولا ارتكاز
-  const gdef = buildGdef(pos.markGids, glyphs.length);
+  const gdef = buildGdef(pos.markGids, glyphs.length, pos.ligGids);
   const extra: Record<string, Uint8Array> = { cmap: fastCmap };
   if (gpos) extra.GPOS = gpos;
   if (gdef) extra.GDEF = gdef;
