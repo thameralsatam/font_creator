@@ -548,7 +548,12 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
         // الأصلي غير مقروء: لا شيء استُورد منه، فالتحذير فقط إن أضاف المستخدم أزواجاً لن تُطبَّق
         if (current.length) notes?.warnings.push(t('تعذّرت قراءة جدول المواضع الأصلي، فلم تُطبَّق تعديلات التقارب وصُدّر الجدول الأصلي كما هو.'));
       } else if (deltas.length) {
-        const merged = raw.GPOS ? mergeKerningIntoGpos(raw.GPOS, deltas) : buildGpos(deltas, null);
+        const warned = new Set<string>();
+        const merged = raw.GPOS
+          ? mergeKerningIntoGpos(raw.GPOS, deltas, { gdef: raw.GDEF ?? null, warn: (w) => warned.add(w) })
+          : buildGpos(deltas, null);
+        if (warned.has('mixedFlags')) notes?.warnings.push(t('بعض أزواج التقارب تغطيها بحوث أصلية بأعلام تجاهل علامات مختلفة، فأُخذ علم أولها لتعديلاتك. قد يختلف سلوك تلك الأزواج عبر علامات التشكيل عن الأصل.'));
+        if (warned.has('markSetLost')) notes?.warnings.push(t('بحث التقارب الأصلي يستعمل مجموعة تصفية علامات غير موجودة في GDEF، فلا يمكن حفظها لتعديلاتك: ستُطبَّق دون تصفية علامات وقد تختلف النتيجة عن الأصل عبر التشكيل.'));
         if (merged) raw.GPOS = merged;
         else notes?.warnings.push(t('تعذّر دمج تعديلات التقارب في جدول المواضع الأصلي لهذا الخط (بنية غير مدعومة أو حجم يتجاوز الحد)، فصُدّر الجدول الأصلي كما هو دون تعديلاتك.'));
       }
@@ -585,7 +590,8 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
   }
   // جداول الموضع (كيرننغ وتشكيل): المكتبة لا تكتبها، فنحقنها في الملف بعد البناء
   const pos = collectPositioning(project, (n) => index.get(n));
-  const gpos = buildGpos(pos.pairs, pos.marks, pos.cascade, pos.markMarks);
+  // إن وُجدت علامات في الخط فالتقارب يتجاوزها (IgnoreMarks) كي لا يقطعه التشكيل بين حرفين
+  const gpos = buildGpos(pos.pairs, pos.marks, pos.cascade, pos.markMarks, pos.markGids.length ? 0x0008 : 0);
   // تصنيف العلامات في GDEF لازم لبرامج التنضيد حتى لو لم يوجد كيرننغ ولا ارتكاز
   const gdef = buildGdef(pos.markGids, glyphs.length);
   const extra: Record<string, Uint8Array> = { cmap: fastCmap };

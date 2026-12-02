@@ -176,17 +176,21 @@ interface Lookup {
   inFeature?: boolean;
   /** علم البحث، مثل 8 لتجاهل العلامات. */
   flag?: number;
+  /** رقم مجموعة تصفية العلامات في GDEF (يُكتب فقط مع العلم 0x10). */
+  markSet?: number;
 }
 
 function lookupBytes(l: Lookup): Uint8Array {
   const n = l.subtables.length;
   const head = 6 + 2 * n;
+  const useSet = ((l.flag ?? 0) & 0x10) !== 0;
   const w = new W().u16(l.type).u16(l.flag ?? 0).u16(n);
-  let off = head;
+  let off = head + (useSet ? 2 : 0);
   l.subtables.forEach((s) => {
     w.u16(off);
     off += s.length;
   });
+  if (useSet) w.u16(l.markSet ?? 0);
   l.subtables.forEach((s) => w.bytes(s));
   return w.done();
 }
@@ -246,12 +250,12 @@ function cascadeLookups(c: CascadeData, firstIndex: number): Lookup[] {
 }
 
 /** يبني جدول GPOS كاملاً، أو null إن لم يوجد ما يُكتب. */
-export function buildGpos(pairs: PairAdjust[], marks: MarkAnchors | null, cascade: CascadeData | null = null, markMarks: MarkAnchors | null = null): Uint8Array | null {
+export function buildGpos(pairs: PairAdjust[], marks: MarkAnchors | null, cascade: CascadeData | null = null, markMarks: MarkAnchors | null = null, kernFlag = 0): Uint8Array | null {
   const lookups: Lookup[] = [];
   // الإزاحة التتابعية أولاً: التشكيل يُوضَع بعدها فيتبع الحرف بعد إزاحته
   if (cascade) lookups.push(...cascadeLookups(cascade, 0));
   const pairTables = pairs.length > 0 ? pairSubtables(pairs) : [];
-  if (pairTables.length) lookups.push({ type: 2, subtables: pairTables, feature: 'kern' });
+  if (pairTables.length) lookups.push({ type: 2, subtables: pairTables, feature: 'kern', flag: kernFlag });
   if (marks && marks.marks.length > 0 && marks.bases.length > 0) {
     lookups.push({ type: 4, subtables: [markBaseSubtable(marks)], feature: 'mark' });
   }
@@ -570,14 +574,178 @@ export function kerningDeltas(orig: Uint8Array | null, current: PairAdjust[], li
   return out;
 }
 
-/** يدمج فروق التقارب في GPOS أصلي ببحث جديد يُلحق بعد البحوث الأصلية ويُوصَل بميزة kern الموجودة. */
-export function mergeKerningIntoGpos(orig: Uint8Array, deltas: PairAdjust[]): Uint8Array | null {
+/** بحث تقارب أصلي كما يظهر في ميزة kern: علمه وما يغطيه من أزواج. */
+interface KernLookupInfo {
+  flag: number;
+  markSet: number;
+  /** وزن تقريبي (عدد الأزواج أو المحارف الأولى) لتحديد العلم الغالب. */
+  weight: number;
+  subs: Array<{ firsts: Set<number>; pairs: Set<number> | null }>;
+}
+
+/** يقرأ بحوث التقارب (النوع 2) الواصلة بميزة kern في أي خط، بترتيبها في الجدول. null إن تعذّرت القراءة. */
+function readKernLookups(table: Uint8Array): KernLookupInfo[] | null {
+  try {
+    const dv = new DataView(table.buffer, table.byteOffset, table.byteLength);
+    const fl = dv.getUint16(6);
+    const ll = dv.getUint16(8);
+    const used = new Set<number>();
+    const fc = dv.getUint16(fl);
+    for (let i = 0; i < fc; i++) {
+      const r = fl + 2 + 6 * i;
+      if (String.fromCharCode(dv.getUint8(r), dv.getUint8(r + 1), dv.getUint8(r + 2), dv.getUint8(r + 3)) !== 'kern') continue;
+      const ft = fl + dv.getUint16(r + 4);
+      const cnt = dv.getUint16(ft + 2);
+      for (let j = 0; j < cnt; j++) used.add(dv.getUint16(ft + 4 + 2 * j));
+    }
+    const cov = (o: number): number[] => {
+      const fmt = dv.getUint16(o);
+      const cnt = dv.getUint16(o + 2);
+      const r: number[] = [];
+      if (fmt === 1) for (let i = 0; i < cnt; i++) r.push(dv.getUint16(o + 4 + 2 * i));
+      else for (let i = 0; i < cnt; i++) {
+        const st = dv.getUint16(o + 4 + 6 * i);
+        const en = dv.getUint16(o + 6 + 6 * i);
+        for (let g = st; g <= en && r.length < 70000; g++) r.push(g);
+      }
+      return r;
+    };
+    const out: KernLookupInfo[] = [];
+    for (const li of [...used].sort((a, b) => a - b)) {
+      const lo = ll + dv.getUint16(ll + 2 + 2 * li);
+      const flag = dv.getUint16(lo + 2);
+      const subCount = dv.getUint16(lo + 4);
+      const markSet = flag & 0x10 ? dv.getUint16(lo + 6 + 2 * subCount) : 0;
+      const info: KernLookupInfo = { flag, markSet, weight: 0, subs: [] };
+      let isKern = false;
+      for (let si = 0; si < subCount; si++) {
+        let so = lo + dv.getUint16(lo + 6 + 2 * si);
+        let type = dv.getUint16(lo);
+        if (type === 9) {
+          type = dv.getUint16(so + 2);
+          so += dv.getUint32(so + 4);
+        }
+        if (type !== 2) continue;
+        isKern = true;
+        const fmt = dv.getUint16(so);
+        const firsts = cov(so + dv.getUint16(so + 2));
+        if (fmt === 1) {
+          const vf1 = dv.getUint16(so + 4);
+          const vf2 = dv.getUint16(so + 6);
+          const bits = (v: number) => v.toString(2).split('1').length - 1;
+          const rec = 2 + 2 * bits(vf1) + 2 * bits(vf2);
+          const pairs = new Set<number>();
+          const setCount = dv.getUint16(so + 8);
+          for (let i = 0; i < setCount; i++) {
+            const ps = so + dv.getUint16(so + 10 + 2 * i);
+            const cnt = dv.getUint16(ps);
+            for (let k = 0; k < cnt; k++) pairs.add(firsts[i] * 65536 + dv.getUint16(ps + 2 + k * rec));
+          }
+          info.weight += pairs.size;
+          info.subs.push({ firsts: new Set(firsts), pairs });
+        } else {
+          info.weight += firsts.length;
+          info.subs.push({ firsts: new Set(firsts), pairs: null });
+        }
+      }
+      if (isKern) out.push(info);
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** عدد مجموعات تصفية العلامات في GDEF (0 إن لم توجد). */
+function markSetCount(gdef: Uint8Array | null | undefined): number {
+  try {
+    if (!gdef || gdef.length < 14) return 0;
+    const dv = new DataView(gdef.buffer, gdef.byteOffset, gdef.byteLength);
+    if (dv.getUint16(0) !== 1 || dv.getUint16(2) < 2) return 0;
+    const off = dv.getUint16(12);
+    return off ? dv.getUint16(off + 2) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export interface KernGroup {
+  flag: number;
+  markSet: number;
+  pairs: PairAdjust[];
+}
+
+export type KernWarning = 'mixedFlags' | 'markSetLost' | 'unreadable';
+
+/**
+ * يوزّع فروق التقارب على بحوث إضافية بحسب علم البحث الأصلي الذي يغطي كل زوج، فيتجاوز الفرق العلامات حيث يتجاوزها الأصل:
+ * - زوج يغطيه بحث أصلي واحد (أو عدة بحوث بالعلم نفسه): يرث علمه (IgnoreBase/Ligatures/Marks وفئة المرفقات ومجموعة العلامات).
+ * - زوج تغطيه بحوث بأعلام مختلفة: يؤخذ علم أولها في الجدول ويُبلَّغ بتحذير `mixedFlags`.
+ * - زوج جديد لا يغطيه شيء: العلم الغالب بين بحوث kern الأصلية (بحسب عدد الأزواج).
+ * - مجموعة تصفية علامات (0x10) تُحفظ إن كان GDEF الأصلي يحوي المجموعة نفسها؛ وإلا يسقط العلم 0x10 ويُبلَّغ بـ `markSetLost`.
+ */
+export function planKerningDeltas(orig: Uint8Array | null, deltas: PairAdjust[], gdef?: Uint8Array | null): { groups: KernGroup[]; warnings: Set<KernWarning> } {
+  const warnings = new Set<KernWarning>();
+  const lookups = orig ? readKernLookups(orig) : [];
+  if (lookups === null) {
+    warnings.add('unreadable');
+    return { groups: [{ flag: 0, markSet: 0, pairs: deltas }], warnings };
+  }
+  const sets = markSetCount(gdef);
+  const keyOf = (l: KernLookupInfo) => {
+    let flag = l.flag & 0xff0e;
+    let markSet = 0;
+    if (l.flag & 0x10) {
+      if (l.markSet < sets) {
+        flag |= 0x10;
+        markSet = l.markSet;
+      } else warnings.add('markSetLost');
+    }
+    return { flag, markSet };
+  };
+  const covers = (l: KernLookupInfo, a: number, b: number) => l.subs.some((sb) => sb.firsts.has(a) && (sb.pairs ? sb.pairs.has(a * 65536 + b) : true));
+  // العلم الغالب: مجموع أوزان البحوث بالعلم نفسه
+  const tally = new Map<string, { w: number; flag: number; markSet: number }>();
+  for (const l of lookups) {
+    const k = keyOf(l);
+    const id = `${k.flag}:${k.markSet}`;
+    const t = tally.get(id) ?? { w: 0, ...k };
+    t.w += l.weight;
+    tally.set(id, t);
+  }
+  let dominant = { flag: 0, markSet: 0 };
+  let best = -1;
+  for (const t of tally.values()) if (t.w > best) { best = t.w; dominant = { flag: t.flag, markSet: t.markSet }; }
+  const groups = new Map<string, KernGroup>();
+  for (const p of deltas) {
+    const hit = lookups.filter((l) => covers(l, p.first, p.second)).map(keyOf);
+    if (hit.length > 1 && hit.some((h) => h.flag !== hit[0].flag || h.markSet !== hit[0].markSet)) warnings.add('mixedFlags');
+    const k = hit[0] ?? dominant;
+    const id = `${k.flag}:${k.markSet}`;
+    const g = groups.get(id) ?? { flag: k.flag, markSet: k.markSet, pairs: [] };
+    g.pairs.push(p);
+    groups.set(id, g);
+  }
+  return { groups: [...groups.values()], warnings };
+}
+
+/**
+ * يدمج فروق التقارب في GPOS أصلي ببحوث جديدة تُلحق بعد البحوث الأصلية وتُوصَل بميزة kern الموجودة.
+ * علم كل بحث مأخوذ من البحث الأصلي المغطي للزوج (انظر planKerningDeltas). `warn` يستقبل ما تعذّر حفظه من الأصل.
+ */
+export function mergeKerningIntoGpos(orig: Uint8Array, deltas: PairAdjust[], opts: { gdef?: Uint8Array | null; warn?: (w: KernWarning) => void } = {}): Uint8Array | null {
   if (!deltas.length) return null;
-  return mergeLayout(
+  const { groups, warnings } = planKerningDeltas(orig, deltas, opts.gdef);
+  const merged = mergeLayout(
     orig,
-    (n) => ({ lookups: [{ type: 2, feature: 'kern', subtables: pairSubtables(deltas) }], features: [{ tag: 'kern', lookups: [n] }] }),
+    (n) => ({
+      lookups: groups.map((g) => ({ type: 2, feature: 'kern', subtables: pairSubtables(g.pairs), flag: g.flag, markSet: g.markSet })),
+      features: [{ tag: 'kern', lookups: groups.map((_, i) => n + i) }],
+    }),
     { scripts: null, reuse: true, existingOnly: true }
   );
+  if (merged) warnings.forEach((w) => opts.warn?.(w));
+  return merged;
 }
 
 export interface GsubAdditions {
