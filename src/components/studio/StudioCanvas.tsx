@@ -143,7 +143,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       onHelp();
       return;
     }
-    if (editor.tool !== 'pen' && editor.tool !== 'ruler' && !quiet) {
+    if (editor.tool !== 'pen' && editor.tool !== 'ruler' && editor.tool !== 'rect' && editor.tool !== 'ellipse' && !quiet) {
       const info = toInfo(e);
       if (startAux(info)) return;
     }
@@ -186,7 +186,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   /* ---------- المؤشر المرئي ---------- */
   let cursor = 'cursor-default';
   if (editor.tool === 'hand' || editor.spaceHeld) cursor = 'cursor-grab';
-  else if (editor.tool === 'pen' || editor.tool === 'ruler') cursor = 'cursor-crosshair';
+  else if (editor.tool === 'pen' || editor.tool === 'ruler' || editor.tool === 'rect' || editor.tool === 'ellipse') cursor = 'cursor-crosshair';
   else if (editor.hover) cursor = editor.tool === 'move' ? 'cursor-move' : 'cursor-pointer';
 
   const hoverContourId = editor.hover?.kind === 'contour' ? editor.hover.id : null;
@@ -529,6 +529,25 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           strokeDasharray="4 3"
         />
       )}
+
+      {!quiet && editor.shapeDraft && (() => {
+        const { kind, box } = editor.shapeDraft;
+        const x = Math.min(sx(box.x0), sx(box.x1));
+        const y = Math.min(sy(box.y0), sy(box.y1));
+        const w = Math.abs(sx(box.x1) - sx(box.x0));
+        const h = Math.abs(sy(box.y1) - sy(box.y0));
+        const size = `\u200E${box.x1 - box.x0} × ${box.y1 - box.y0}`;
+        return (
+          <g className="pointer-events-none">
+            {kind === 'rect' ? (
+              <rect x={x} y={y} width={w} height={h} className="fill-ink/10 stroke-ink" strokeWidth="1.5" strokeDasharray="5 3" />
+            ) : (
+              <ellipse cx={x + w / 2} cy={y + h / 2} rx={w / 2} ry={h / 2} className="fill-ink/10 stroke-ink" strokeWidth="1.5" strokeDasharray="5 3" />
+            )}
+            <text x={x + w / 2} y={y - 6} textAnchor="middle" fontSize="11" className="fill-ink font-mono">{size}</text>
+          </g>
+        );
+      })()}
 
       {!quiet && editor.measure && (() => {
         const { a, b } = editor.measure;
