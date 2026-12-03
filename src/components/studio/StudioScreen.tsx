@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BoxSelect,
+  Circle,
   FileText,
   Pencil,
   ArrowDown,
@@ -39,6 +40,7 @@ import {
   RotateCw,
   Shapes,
   Spline,
+  Square,
   Trash2,
   Undo2,
   ZoomIn,
@@ -96,6 +98,8 @@ const TOOLS: Array<{ id: ToolId; label: string; key: string; Icon: typeof PenToo
   { id: 'pen', label: t('قلم'), key: 'P', Icon: PenTool },
   { id: 'hand', label: t('اللوحة'), key: 'H', Icon: Hand },
   { id: 'ruler', label: t('مسطرة'), key: 'R', Icon: RulerIcon },
+  { id: 'rect', label: t('مستطيل'), key: 'U', Icon: Square },
+  { id: 'ellipse', label: t('بيضوي'), key: 'U', Icon: Circle },
 ];
 
 /** حقل رقمي داخل القائمة: يُطبَّق عند Enter أو مغادرة الحقل، وإن كانت القيمة غير صالحة يرجع القديم. */

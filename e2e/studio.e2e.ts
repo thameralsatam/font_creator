@@ -71,3 +71,57 @@ test('استيراد خط احترافي ثم تصدير بلا تعديل: عد
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('أداة الأشكال: مستطيل ودائرة (Shift) بالسحب، تراجع وإعادة، ثم تصدير بمسارين بالأبعاد المرسومة', async () => {
+  const { page, context, errors } = await freshPage();
+  await createProject(page);
+  await addGlyph(page, 'ب', 'beh', 'U+0628');
+  await openGlyph(page, 0);
+  const canvas = page.getByLabel(/^لوحة رسم المحرف/);
+  const box = (await canvas.boundingBox())!;
+  const at = (x: number, y: number) => ({ x: box.x + box.width * x, y: box.y + box.height * y });
+  const drag = async (a: { x: number; y: number }, b: { x: number; y: number }, shift = false) => {
+    if (shift) await page.keyboard.down('Shift');
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
+    await page.mouse.move(b.x, b.y, { steps: 4 });
+    await page.mouse.up();
+    if (shift) await page.keyboard.up('Shift');
+  };
+  // U يفتح المستطيل
+  await page.getByRole('button', { name: /^قلم/ }).click();
+  await page.keyboard.press('u');
+  await drag(at(0.2, 0.3), at(0.45, 0.6));
+  // U ثانية تبدّل إلى البيضوي؛ Shift يجعل الشكل دائرة رغم سحب غير مربع
+  await page.keyboard.press('u');
+  await drag(at(0.55, 0.3), at(0.85, 0.45), true);
+  // تراجع عن الدائرة ثم إعادتها
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+Shift+z');
+  await page.getByRole('button', { name: 'الرجوع إلى المشروع' }).click();
+  const font = parse(await exportFont(page));
+  const g = font.charToGlyph('ب');
+  const cmds = g.path.commands; // بوحدات الخط بلا تحجيم
+  const contours: Array<Array<{ x: number; y: number }>> = [];
+  for (const c of cmds) {
+    if (c.type === 'M') contours.push([]);
+    for (const k of ['', '1', '2'] as const) {
+      const x = (c as unknown as Record<string, number>)['x' + k];
+      const y = (c as unknown as Record<string, number>)['y' + k];
+      if (typeof x === 'number' && typeof y === 'number') contours[contours.length - 1]?.push({ x, y });
+    }
+  }
+  assert.equal(contours.length, 2, 'مساران: المستطيل والدائرة');
+  const dims = contours.map((pts) => {
+    const xs = pts.map((p) => p.x);
+    const ys = pts.map((p) => p.y);
+    return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  });
+  const [rect, circle] = dims;
+  assert.ok(rect.w > 50 && rect.h > 50 && Math.abs(rect.w - rect.h) > 5, 'المستطيل غير مربع: ' + JSON.stringify(rect));
+  assert.ok(circle.w > 50 && Math.abs(circle.w - circle.h) <= 2, 'Shift جعل الشكل دائرة: ' + JSON.stringify(circle));
+  assert.ok(cmds.some((c) => c.type === 'Q' || c.type === 'C'), 'للدائرة منحنيات');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

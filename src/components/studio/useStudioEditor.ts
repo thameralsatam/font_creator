@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type AnchorPoint, type Contour, type FontMetrics, type Glyph, type GlyphComponent, type Vec } from '../../types/font';
 import {
   LIMITS,
+  clampPoint,
   addContourWithNode,
   allNodeIds,
   appendNode,
@@ -68,8 +69,15 @@ import {
   type SnapContext,
   type SnapResult,
 } from '../../utils/pathEdit';
+import { addShape, buildShape, shapeBox, type ShapeBox, type ShapeKind } from '../../utils/shapes';
 
-export type ToolId = 'select' | 'move' | 'pen' | 'hand' | 'ruler';
+export type ToolId = 'select' | 'move' | 'pen' | 'hand' | 'ruler' | 'rect' | 'ellipse';
+
+/** معاينة الشكل أثناء سحبه. */
+export interface ShapeDraft {
+  kind: ShapeKind;
+  box: ShapeBox;
+}
 
 export interface Measure {
   a: Vec;
@@ -118,6 +126,7 @@ interface Options {
 type Gesture =
   | { kind: 'none' }
   | { kind: 'measure'; pre: Snapshot; start: Vec }
+  | { kind: 'shape'; pre: Snapshot; start: Vec }
   | {
       kind: 'drag';
       pre: Snapshot;
@@ -236,6 +245,12 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
   const setMeasure = (m: Measure | null) => {
     measureRef.current = m;
     setMeasureState(m);
+  };
+  const [shapeDraft, setShapeDraftState] = useState<ShapeDraft | null>(null);
+  const shapeRef = useRef<ShapeDraft | null>(null);
+  const setShapeDraft = (d: ShapeDraft | null) => {
+    shapeRef.current = d;
+    setShapeDraftState(d);
   };
   const [preview, setPreview] = useState<PenPreview | null>(null);
   const [snapMark, setSnapMark] = useState<SnapResult | null>(null);
@@ -364,6 +379,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     toolRef.current = t;
     setToolState(t);
     setMeasure(null);
+    setShapeDraft(null);
     setMarquee(null);
     setSnapMark(null);
     setHover(null);
@@ -378,6 +394,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       }
       gesture.current = { kind: 'none' };
     }
+    setShapeDraft(null);
     setMarquee(null);
     setSnapMark(null);
   };
@@ -406,6 +423,14 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     return pt;
   };
 
+  /** نقطة الشكل: التقاط الشبكة والمقاييس والنقاط، داخل حدود المحرف، بأعداد صحيحة. Alt يعطّل الالتصاق. */
+  const shapePoint = (info: PointerInfo): Vec => {
+    const s = snapPoint(info.world, snapCtx(), info.alt);
+    setSnapMark(s.kind === 'point' || s.kind === 'metric' ? s : null);
+    const c = clampPoint({ x: s.x, y: s.y }, metricsRef.current);
+    return { x: Math.round(c.x), y: Math.round(c.y) };
+  };
+
   const pointerDown = (info: PointerInfo) => {
     if (!enabledRef.current) return;
     const t = toolRef.current;
@@ -414,6 +439,13 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     const pre = work.current;
 
     if (t === 'pen') return penDown(info);
+
+    if (t === 'rect' || t === 'ellipse') {
+      const start = shapePoint(info);
+      gesture.current = { kind: 'shape', pre, start };
+      setShapeDraft({ kind: t, box: shapeBox(start, start) });
+      return;
+    }
 
     if (t === 'ruler') {
       const start = rulerPoint(info);
@@ -718,6 +750,11 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
 
     if (g.kind === 'none') {
       if (info.touch) return;
+      if (toolRef.current === 'rect' || toolRef.current === 'ellipse') {
+        setHover(null);
+        shapePoint(info);
+        return;
+      }
       setHover(resolveHover(info));
       if (toolRef.current === 'ruler') {
         rulerPoint(info);
@@ -738,6 +775,13 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
             : null
         );
       }
+      return;
+    }
+
+    if (g.kind === 'shape') {
+      const e = shapePoint(info);
+      const kind = shapeRef.current?.kind ?? (toolRef.current === 'ellipse' ? 'ellipse' : 'rect');
+      setShapeDraft({ kind, box: shapeBox(g.start, e, info.shift) });
       return;
     }
 
@@ -819,6 +863,26 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     gesture.current = { kind: 'none' };
     setMarquee(null);
     setSnapMark(null);
+
+    if (g.kind === 'shape') {
+      const d = shapeRef.current;
+      setShapeDraft(null);
+      const shape = d ? buildShape(d.kind, d.box) : null;
+      if (!shape) return;
+      const contours = work.current.contours;
+      if (contours.length >= LIMITS.maxContours) {
+        flash(MSG.maxContours);
+        return;
+      }
+      if (countNodes(contours) + shape.nodes.length > LIMITS.maxNodes) {
+        flash(MSG.maxNodes);
+        return;
+      }
+      const added = addShape(contours, shape);
+      commit({ contours: added.contours });
+      setSelection(new Set(added.shape.nodes.map((n) => n.id)));
+      return;
+    }
 
     if (g.kind === 'measure') {
       const m = measureRef.current;
@@ -1269,7 +1333,11 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
           return;
         case 'Escape':
           if (document.querySelector('[role="menu"]')) return;
-          if (penRef.current) L.finishPen();
+          if (gesture.current.kind === 'shape') {
+            gesture.current = { kind: 'none' };
+            setShapeDraft(null);
+            setSnapMark(null);
+          } else if (penRef.current) L.finishPen();
           else if (L.hasMeasure()) L.clearMeasure();
           else L.clearSelection();
           return;
@@ -1301,6 +1369,10 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
           return;
         case 'KeyR':
           L.setTool('ruler');
+          return;
+        case 'KeyU':
+          // U يفتح المستطيل، وبضغطة أخرى يتبدّل بين المستطيل والبيضوي
+          L.setTool(toolRef.current === 'rect' ? 'ellipse' : 'rect');
           return;
       }
     };
@@ -1390,6 +1462,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     insertConnector,
     selectedContours,
     measure,
+    shapeDraft,
     clearMeasure,
     mirror,
     lock,

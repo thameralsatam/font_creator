@@ -37,6 +37,8 @@ const d: Dict = {
   'قلم': 'Stift',
   'اللوحة': 'Zeichenfläche',
   'مسطرة': 'Lineal',
+  'مستطيل': 'Rechteck',
+  'بيضوي': 'Ellipse',
   'مركز الدوران والتحجيم': 'Drehpunkt und Skalierungsmitte',
   'مركز الدوران': 'Drehpunkt',
   'المركز': 'Mitte',
