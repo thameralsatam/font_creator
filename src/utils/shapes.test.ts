@@ -135,3 +135,37 @@ test('بعد التصدير: حدود ومساحة المستطيل والبيض
   assert.ok(Math.abs(Math.abs(got.B.area) - expected) / expected < 0.01, `${got.B.area} مقابل ${expected}`);
   assert.ok(got.A.area * got.B.area > 0, 'اتجاه الشكلين واحد في الخط');
 });
+
+const deepFreeze = <T>(o: T): T => {
+  if (o && typeof o === 'object') {
+    Object.values(o as object).forEach(deepFreeze);
+    Object.freeze(o);
+  }
+  return o;
+};
+
+test('addShape لا يغيّر بيانات أي مسار قديم، حتى لو اتجاهه خطأ (مقارنة المحتوى لا المرجع فقط)', () => {
+  const rectPath = (x0: number, y0: number, x1: number, y1: number) => buildShape('rect', { x0, y0, x1, y1 })!;
+  const rev = (c: Contour): Contour => ({ ...c, nodes: [...c.nodes].reverse() });
+  // خارجي باتجاه معكوس، وثقب داخله باتجاه معكوس (أي خارجي الشكل)، ومسار منفصل صحيح
+  const wrongOuter = rev(rectPath(0, 0, 600, 600));
+  const wrongInner = rectPath(100, 100, 200, 200); // ثقب يلزمه اتجاه عقارب الساعة؛ هذا عكس عقاربها = خطأ
+  const fine = rectPath(800, 0, 900, 100);
+  const old = [wrongOuter, wrongInner, fine];
+  assert.ok(wrongDirectionCount(old) > 0, 'شرط الاختبار: في القديم مسارات اتجاهها خطأ');
+  const before = structuredClone(old);
+  deepFreeze(old); // أي تعديل في المكان يرمي خطأ
+
+  const shapes = [
+    buildShape('rect', { x0: 250, y0: 250, x1: 350, y1: 350 })!, // داخل المسار الخطأ
+    buildShape('ellipse', { x0: 120, y0: 120, x1: 180, y1: 180 })!, // داخل الثقب الخطأ (عمق 2)
+    buildShape('ellipse', { x0: 1000, y0: 0, x1: 1100, y1: 100 })!, // خارج الكل
+  ];
+  for (const s of shapes) {
+    const r = addShape(old, s);
+    assert.deepEqual(r.contours.slice(0, old.length), before, 'المسارات القديمة مطابقة لما كانت عليه (محتوى، لا مرجع)');
+    assert.equal(r.contours.length, old.length + 1);
+    assert.equal(r.contours[r.contours.length - 1], r.shape);
+  }
+  assert.deepEqual(old, before, 'المصفوفة المدخلة نفسها لم تتغير');
+});
