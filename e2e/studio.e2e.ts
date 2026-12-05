@@ -125,3 +125,56 @@ test('أداة الأشكال: مستطيل ودائرة (Shift) بالسحب، 
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('Alt + سحب من نقطة عادية بأداة التحديد يُخرج مقبضين (منحنى)، وبدون Alt تتحرك النقطة بلا منحنى', async () => {
+  const { page, context, errors } = await freshPage();
+  await createProject(page);
+  await addGlyph(page, 'ب', 'beh', 'U+0628');
+  await openGlyph(page, 0);
+  await drawPolygon(page, [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]);
+  await page.getByRole('button', { name: /^تحديد/ }).click();
+  const box = (await page.getByLabel(/^لوحة رسم المحرف/).boundingBox())!;
+  const at = (x: number, y: number) => ({ x: box.x + box.width * x, y: box.y + box.height * y });
+  const drag = async (a: { x: number; y: number }, b: { x: number; y: number }, alt: boolean) => {
+    if (alt) await page.keyboard.down('Alt');
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move((a.x + b.x) / 2, (a.y + b.y) / 2, { steps: 4 });
+    await page.mouse.move(b.x, b.y, { steps: 4 });
+    await page.mouse.up();
+    if (alt) await page.keyboard.up('Alt');
+  };
+  const curved = async () => {
+    await page.getByRole('button', { name: 'الرجوع إلى المشروع' }).click();
+    const g = parse(await exportFont(page)).charToGlyph('ب');
+    await page.keyboard.press('Escape');
+    return g.path.commands.some((c) => c.type === 'Q' || c.type === 'C');
+  };
+  // سحب عادي: تتحرك النقطة والشكل يبقى مضلعاً
+  await drag(at(0.7, 0.3), at(0.75, 0.25), false);
+  assert.equal(await curved(), false, 'السحب بلا Alt لا يصنع منحنى');
+  await context.close();
+
+  const s2 = await freshPage();
+  const p2 = s2.page;
+  await createProject(p2);
+  await addGlyph(p2, 'ب', 'beh', 'U+0628');
+  await openGlyph(p2, 0);
+  await drawPolygon(p2, [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]);
+  await p2.getByRole('button', { name: /^تحديد/ }).click();
+  const b2 = (await p2.getByLabel(/^لوحة رسم المحرف/).boundingBox())!;
+  const pt = (x: number, y: number) => ({ x: b2.x + b2.width * x, y: b2.y + b2.height * y });
+  await p2.keyboard.down('Alt');
+  const a = pt(0.7, 0.3), b = pt(0.85, 0.3);
+  await p2.mouse.move(a.x, a.y);
+  await p2.mouse.down();
+  await p2.mouse.move((a.x + b.x) / 2, a.y, { steps: 4 });
+  await p2.mouse.move(b.x, b.y, { steps: 4 });
+  await p2.mouse.up();
+  await p2.keyboard.up('Alt');
+  await p2.getByRole('button', { name: 'الرجوع إلى المشروع' }).click();
+  const g = parse(await exportFont(p2)).charToGlyph('ب');
+  assert.ok(g.path.commands.some((c) => c.type === 'Q' || c.type === 'C'), 'Alt + سحب أخرج مقبضين فصار منحنى');
+  assert.deepEqual([...errors, ...s2.errors], []);
+  await s2.context.close();
+});
