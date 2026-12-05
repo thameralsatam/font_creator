@@ -551,6 +551,14 @@ export function setSymmetricHandles(
   });
 }
 
+/**
+ * هل يُخرج السحب مع Alt مقبضين من هذه النقطة؟ فقط النقطة التي بلا أي مقبض؛
+ * أما النقطة التي لها مقبض فتبقى على سلوكها الحالي (يُمسك المقبض أو تُحرَّك النقطة).
+ */
+export function canPullOutHandles(n: PathNode): boolean {
+  return !n.handleIn && !n.handleOut;
+}
+
 export function newNode(x: number, y: number): PathNode {
   return { id: uid('node'), x, y, kind: 'corner', handleIn: null, handleOut: null };
 }

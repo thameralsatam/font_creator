@@ -55,6 +55,7 @@ import {
   type AlignMode,
   cloneContours,
   boundsOf,
+  canPullOutHandles,
   contoursWithNodes,
   translateAll,
   coordRange,
@@ -487,6 +488,20 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       if (hn) {
         const node = contours.flatMap((c) => c.nodes).find((x) => x.id === hn.nodeId)!;
         const mode = modeRef.current;
+        // Alt + سحب من نقطة بلا مقبضين (سطح المكتب): يُخرج منها مقبضين متماثلين لصنع منحنى
+        if (info.alt && !info.touch && mode !== 'subtract' && canPullOutHandles(node)) {
+          setSelection(new Set([hn.nodeId]));
+          gesture.current = {
+            kind: 'pen',
+            pre,
+            base: contours,
+            nodeId: hn.nodeId,
+            origin: { x: node.x, y: node.y },
+            startScreen: info.screen,
+            moved: false,
+          };
+          return;
+        }
         if (mode === 'subtract') {
           const rest = new Set(sel);
           rest.delete(hn.nodeId);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { type Contour, type FontMetrics, type PathNode } from '../types/font';
 import {
   autoSmoothNodes,
+  canPullOutHandles,
   boundsOf,
   centerInAdvance,
   constrainAngle,
@@ -276,4 +277,11 @@ test('pasteContours: fresh ids, offset, limits', async () => {
   assert.equal(pasteContours([], [], 0, 0, M), null);
   assert.equal(pasteContours([], clip, 1e7, 0, M), null);
   assert.equal(pasteContours(Array(24).fill(clip[0]), clip, 0, 0, M), null);
+});
+
+test('canPullOutHandles: فقط النقطة بلا أي مقبض', () => {
+  const plain = node('a', 0, 0);
+  assert.equal(canPullOutHandles(plain), true);
+  assert.equal(canPullOutHandles({ ...plain, handleOut: { x: 5, y: 0 } }), false);
+  assert.equal(canPullOutHandles({ ...plain, handleIn: { x: -5, y: 0 } }), false);
 });
