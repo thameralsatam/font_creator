@@ -6,7 +6,9 @@ const StudioScreen = lazy(() =>
 );
 import { KitchenPage, type KitchenSection } from './components/KitchenPage';
 import { ExportModal } from './components/ExportModal';
+import { SaveBanner } from './components/SaveBanner';
 import { useProjects } from './state/useProjects';
+import { Button } from './components/ui/Button';
 import { type FontMetrics, type NewGlyphData } from './types/font';
 import { createGlyph } from './utils/fontLogic';
 import { t } from './i18n';
@@ -111,14 +113,29 @@ export default function App() {
 
   if (!store.ready) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-paper text-sm text-ink-soft">
-        {t('جارٍ تحميل مشاريعك')}
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-paper p-6 text-center text-sm text-ink-soft">
+        {store.problem === 'load' ? (
+          <>
+            <p className="max-w-sm" role="alert">{t('تعذّرت قراءة مشاريعك. لم يُحذف أو يُغيَّر شيء. أغلق التبويبات الأخرى ثم أعد المحاولة.')}</p>
+            <Button variant="primary" onClick={() => window.location.reload()}>{t('إعادة المحاولة')}</Button>
+          </>
+        ) : (
+          t('جارٍ تحميل مشاريعك')
+        )}
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-paper text-ink antialiased flex flex-col">
+      <SaveBanner
+        failed={store.problem === 'save'}
+        broken={store.broken}
+        copied={store.copied}
+        projects={projects}
+        onRetry={() => void store.retrySave()}
+        onDismissCopied={store.dismissCopied}
+      />
       {screen === 'dashboard' && (
         <div className="flex-1 mx-auto w-full max-w-[1680px] px-2.5 py-3 sm:px-4 sm:py-6 md:px-8 animate-view-fade">
           <ProjectsDashboard

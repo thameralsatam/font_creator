@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { type FontProject, type Glyph, type NewGlyphData } from '../types/font';
-import { loadProjectsAsync, requestPersistence, saveProjectsAsync } from '../utils/storage';
+import { openStore, requestPersistence } from '../utils/storage';
+import { type SyncPatch, applyPatch, createSync } from '../utils/projectSync';
 import * as logic from '../utils/fontLogic';
 import { removeWithDetach } from '../utils/composites';
 import { type CopyResult, copyGlyphsInto } from '../utils/glyphLogic';
 
 const SAVE_DELAY_MS = 400;
+const RETRY_MS = 10000;
+const CHANNEL = 'font-studio:projects';
+
+export type SaveProblem = 'load' | 'save' | null;
 
 /**
  * مخزن المشاريع الوحيد في التطبيق.
@@ -14,37 +19,89 @@ const SAVE_DELAY_MS = 400;
 export function useProjects() {
   const [projects, setProjects] = useState<FontProject[]>([]);
   const [ready, setReady] = useState(false);
+  const [problem, setProblem] = useState<SaveProblem>(null);
+  const [broken, setBroken] = useState(0);
+  const [copied, setCopied] = useState<string[]>([]);
   const latest = useRef(projects);
   latest.current = projects;
-  const readyRef = useRef(false);
-  readyRef.current = ready;
+  const sync = useRef<ReturnType<typeof createSync> | null>(null);
+  const channel = useRef<BroadcastChannel | null>(null);
 
-  // التحميل الأول من IndexedDB (والترحيل من التخزين القديم إن لزم)
-  useEffect(() => {
-    let alive = true;
-    void loadProjectsAsync().then((list) => {
-      if (!alive) return;
-      setProjects(list);
-      setReady(true);
-      void requestPersistence();
-    });
-    return () => {
-      alive = false;
-    };
+  const merge = useCallback((patch: SyncPatch) => {
+    latest.current = applyPatch(latest.current, patch);
+    setProjects((prev) => applyPatch(prev, patch));
+    if (patch.copied.length) setCopied((prev) => [...prev, ...patch.copied.map((c) => c.name)]);
   }, []);
 
-  // حفظ مؤجَّل بعد كل تغيير (لا يُحفظ شيء قبل اكتمال التحميل حتى لا تُمحى المشاريع بقائمة فارغة)
+  const save = useCallback(async () => {
+    const s = sync.current;
+    if (!s) return;
+    try {
+      const { patch, written } = await s.save(() => latest.current);
+      merge(patch);
+      if (written.length) channel.current?.postMessage(written);
+      setProblem(null);
+    } catch {
+      setProblem('save');
+    }
+  }, [merge]);
+
+  // التحميل الأول. إن فشلت القراءة لا يُحفظ أي شيء حتى لا يُكتب فوق ما لم يُقرأ.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const s = createSync(await openStore());
+        const res = await s.load();
+        if (!alive) return;
+        sync.current = s;
+        latest.current = res.projects;
+        setProjects(res.projects);
+        setBroken(res.broken);
+        setReady(true);
+        if (typeof BroadcastChannel !== 'undefined') {
+          channel.current = new BroadcastChannel(CHANNEL);
+          channel.current.onmessage = (e: MessageEvent<string[]>) => {
+            void s.pull(e.data, () => latest.current).then(merge);
+          };
+        }
+        void requestPersistence();
+      } catch {
+        if (alive) setProblem('load');
+      }
+    })();
+    return () => {
+      alive = false;
+      channel.current?.close();
+      channel.current = null;
+    };
+  }, [merge]);
+
+  // حفظ مؤجَّل بعد كل تغيير
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => void saveProjectsAsync(projects), SAVE_DELAY_MS);
+    const timer = window.setTimeout(() => void save(), SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [projects, ready]);
+  }, [projects, ready, save]);
+
+  // بعد فشل الحفظ: محاولة دورية، وتنبيه قبل إغلاق الصفحة
+  useEffect(() => {
+    if (problem !== 'save') return;
+    const timer = window.setInterval(() => void save(), RETRY_MS);
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [problem, save]);
 
   // حفظ فوري عند إغلاق الصفحة أو إخفائها
   useEffect(() => {
-    const flush = () => {
-      if (readyRef.current) void saveProjectsAsync(latest.current);
-    };
+    const flush = () => void save();
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush();
     };
@@ -54,7 +111,7 @@ export function useProjects() {
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [save]);
 
   const createProject = useCallback(
     (name: string, designer: string, description: string): FontProject => {
@@ -166,6 +223,11 @@ export function useProjects() {
   return {
     projects,
     ready,
+    problem,
+    broken,
+    copied,
+    dismissCopied: () => setCopied([]),
+    retrySave: save,
     copyGlyphsToProject,
     restoreGlyphs,
     createProject,
