@@ -53,9 +53,15 @@ export function inheritedAnchors(project: Pick<FontProject, 'glyphs'>, g: Glyph)
   return effectiveAnchors(g, lookupOf(project), new Set()).slice(g.anchors.length);
 }
 
-const lookupOf = (project: Pick<FontProject, 'glyphs'>): Lookup => {
-  const map = new Map(project.glyphs.map((g) => [g.id, g]));
-  return (i) => map.get(i);
+/** فهرس المعرّفات يُبنى مرة لكل مصفوفة محارف: بناؤه في كل استدعاء كان يجمّد الخطوط الكبيرة. */
+const lookups = new WeakMap<Glyph[], Lookup>();
+const lookupOf = ({ glyphs }: Pick<FontProject, 'glyphs'>): Lookup => {
+  let look = lookups.get(glyphs);
+  if (!look) {
+    const map = new Map(glyphs.map((g) => [g.id, g]));
+    lookups.set(glyphs, (look = (i) => map.get(i)));
+  }
+  return look;
 };
 
 /**

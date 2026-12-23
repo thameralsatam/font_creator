@@ -179,5 +179,6 @@ const d: Dict = {
   'المشروع عُدّل في تبويب آخر. حُفظت تعديلاتك هنا في: {name}': 'Das Projekt wurde in einem anderen Tab geändert. Deine Änderungen hier wurden gespeichert in: {name}',
   'مشاريع تالفة لم تُعرض: {n}. بقيت محفوظة ولم تُحذف.': 'Beschädigte Projekte, nicht angezeigt: {n}. Sie bleiben gespeichert und wurden nicht gelöscht.',
   '{name} (نسخة من تبويب آخر)': '{name} (Kopie aus anderem Tab)',
+  'اكتب في البحث لإظهار الباقي.': 'Suche verwenden, um den Rest anzuzeigen.',
 };
 export default d;

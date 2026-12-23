@@ -42,6 +42,41 @@ const Num: React.FC<{ label: string; value: number; onCommit: (n: number) => voi
   );
 };
 
+/** أكبر عدد يُعرض من نتائج الإضافة؛ الباقي يصل بالبحث. */
+const SHOWN = 60;
+
+/** قائمة المرشحين: مكوّن مستقل فلا تُحسب إلا والقائمة مفتوحة. */
+const Candidates: React.FC<{ project: FontProject; glyph: Glyph; filter: string; onFilter: (v: string) => void; onAdd: (id: string) => void }> = ({ project, glyph, filter, onFilter, onAdd }) => {
+  const q = filter.trim();
+  const found: Glyph[] = [];
+  for (const g of project.glyphs) {
+    if (found.length > SHOWN) break;
+    if (g.id === glyph.id || (q && !g.name.toLowerCase().includes(q.toLowerCase()) && g.char !== q)) continue;
+    if (!wouldCycle(project, glyph.id, g.id)) found.push(g);
+  }
+  return (
+    <>
+      <div className="px-2 pb-1">
+        <input
+          className="field w-full"
+          style={{ height: 32 }}
+          placeholder={t('ابحث بالاسم أو الحرف')}
+          aria-label={t('ابحث بالاسم أو الحرف')}
+          value={filter}
+          onChange={(e) => onFilter(e.target.value)}
+        />
+      </div>
+      <div className="max-h-44 overflow-auto" data-testid="component-candidates">
+        {found.length === 0 && <p className="px-3 py-2 text-xs text-ink-soft">{t('لا محارف مطابقة.')}</p>}
+        {found.slice(0, SHOWN).map((g) => (
+          <MenuItem key={g.id} label={`${g.char ? g.char + '  ' : ''}${g.name}`} helpId="components.add" onClick={() => onAdd(g.id)} />
+        ))}
+        {found.length > SHOWN && <p className="px-3 py-2 text-xs text-ink-soft">{t('اكتب في البحث لإظهار الباقي.')}</p>}
+      </div>
+    </>
+  );
+};
+
 type SetComponents = (fn: (all: GlyphComponent[]) => GlyphComponent[], patch?: Partial<Snapshot>, key?: string) => void;
 
 /**
@@ -52,10 +87,6 @@ export const ComponentsMenu: React.FC<{ project: FontProject; glyph: Glyph; setC
   const [filter, setFilter] = useState('');
   const comps = glyph.components ?? [];
   const byId = new Map(project.glyphs.map((g) => [g.id, g]));
-  const candidates = project.glyphs
-    .filter((g) => g.id !== glyph.id && !wouldCycle(project, glyph.id, g.id))
-    .filter((g) => !filter.trim() || g.name.toLowerCase().includes(filter.trim().toLowerCase()) || g.char === filter.trim());
-
   const patch = (id: string, change: (c: GlyphComponent) => GlyphComponent, key?: string) =>
     setComponents((all) => all.map((c) => (c.id === id ? change(c) : c)), undefined, key);
   const nudge = (c: GlyphComponent, dx: number, dy: number, big: boolean) => {
@@ -116,27 +147,13 @@ export const ComponentsMenu: React.FC<{ project: FontProject; glyph: Glyph; setC
           {comps.length > 0 && <MenuItem label={t('فك كل الارتباطات')} helpId="components.detach" icon={<Link2Off className={icon} />} onClick={detachAll} />}
           <MenuDivider />
           <MenuLabel>{t('إضافة مكوّن')}</MenuLabel>
-          <div className="px-2 pb-1">
-            <input
-              className="field w-full"
-              style={{ height: 32 }}
-              placeholder={t('ابحث بالاسم أو الحرف')}
-              aria-label={t('ابحث بالاسم أو الحرف')}
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </div>
-          <div className="max-h-44 overflow-auto" data-testid="component-candidates">
-            {candidates.length === 0 && <p className="px-3 py-2 text-xs text-ink-soft">{t('لا محارف مطابقة.')}</p>}
-            {candidates.map((g) => (
-              <MenuItem
-                key={g.id}
-                label={`${g.char ? g.char + '  ' : ''}${g.name}`}
-                helpId="components.add"
-                onClick={() => setComponents((all) => addComponent(project, { ...glyph, components: all }, g.id)?.components ?? all)}
-              />
-            ))}
-          </div>
+          <Candidates
+            project={project}
+            glyph={glyph}
+            filter={filter}
+            onFilter={setFilter}
+            onAdd={(id) => setComponents((all) => addComponent(project, { ...glyph, components: all }, id)?.components ?? all)}
+          />
         </div>
       )}
     </Dropdown>
