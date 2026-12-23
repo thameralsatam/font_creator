@@ -173,5 +173,11 @@ const d: Dict = {
   'وصف مختصر': 'Kurzbeschreibung',
   'يرجى مراجعة تناسق المقاييس:': 'Bitte prüfen Sie die Stimmigkeit der Metriken:',
   'يُحسب تلقائياً إن تركته فارغاً.': 'Wird automatisch berechnet, wenn Sie das Feld leer lassen.',
+  'تعذّرت قراءة مشاريعك. لم يُحذف أو يُغيَّر شيء. أغلق التبويبات الأخرى ثم أعد المحاولة.': 'Deine Projekte konnten nicht gelesen werden. Nichts wurde gelöscht oder geändert. Schließe die anderen Tabs und versuche es erneut.',
+  'إعادة المحاولة': 'Erneut versuchen',
+  'لم يُحفظ عملك. لا تغلق الصفحة، ونزّل نسخة احتياطية الآن.': 'Deine Arbeit wurde nicht gespeichert. Schließe die Seite nicht und lade jetzt eine Sicherung herunter.',
+  'المشروع عُدّل في تبويب آخر. حُفظت تعديلاتك هنا في: {name}': 'Das Projekt wurde in einem anderen Tab geändert. Deine Änderungen hier wurden gespeichert in: {name}',
+  'مشاريع تالفة لم تُعرض: {n}. بقيت محفوظة ولم تُحذف.': 'Beschädigte Projekte, nicht angezeigt: {n}. Sie bleiben gespeichert und wurden nicht gelöscht.',
+  '{name} (نسخة من تبويب آخر)': '{name} (Kopie aus anderem Tab)',
 };
 export default d;
