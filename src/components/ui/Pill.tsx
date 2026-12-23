@@ -8,12 +8,6 @@ export const VersionPill: React.FC<{ version: string; className?: string }> = ({
   </span>
 );
 
-/** عدّاد صغير بجانب عنوان قسم. */
-export const CountChip: React.FC<{ value: number }> = ({ value }) => (
-  <span className="chip font-mono">{value}</span>
-);
-
-/** شريط تقدّم: مسار واضح وتعبئة داكنة ونسبة مئوية في كبسولة. */
 export const Progress: React.FC<{ value: number; max: number; className?: string }> = ({ value, max, className = '' }) => {
   const pct = max <= 0 ? 0 : Math.min(100, Math.round((value / max) * 100));
   return (

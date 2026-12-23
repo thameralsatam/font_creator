@@ -12,7 +12,7 @@ test('رسم محرف بالقلم ثم تصدير الخط: المحرف في �
   const { page, context, errors } = await freshPage();
   await createProject(page);
   await addGlyph(page, 'ب', 'beh', 'U+0628');
-  await openGlyph(page, 0);
+  await openGlyph(page, 'beh');
   await drawPolygon(page, [[0.3, 0.3], [0.7, 0.3], [0.7, 0.6], [0.3, 0.6]]);
   await page.getByRole('button', { name: 'الرجوع إلى المشروع' }).click();
   const font = parse(await exportFont(page));
@@ -29,10 +29,10 @@ test('مكوّن على محرف: يُضاف ثم يُتراجع عنه ويُع
   await createProject(page);
   await addGlyph(page, 'ا', 'alef', 'U+0627');
   await addGlyph(page, 'ب', 'beh', 'U+0628');
-  await openGlyph(page, 0);
+  await openGlyph(page, 'alef');
   await drawPolygon(page, [[0.4, 0.2], [0.6, 0.2], [0.6, 0.7], [0.4, 0.7]]);
   await page.getByRole('button', { name: 'الرجوع إلى المشروع' }).click();
-  await openGlyph(page, 1);
+  await openGlyph(page, 'beh');
   // القائمة قد تبقى مفتوحة بعد الفعل وقد تُغلق، فنفتحها إن لزم لنعدّ الصفوف ثم نغلقها
   const menu = page.getByRole('button', { name: 'المكوّنات', exact: true });
   const count = async () => {
@@ -76,7 +76,7 @@ test('أداة الأشكال: مستطيل ودائرة (Shift) بالسحب، 
   const { page, context, errors } = await freshPage();
   await createProject(page);
   await addGlyph(page, 'ب', 'beh', 'U+0628');
-  await openGlyph(page, 0);
+  await openGlyph(page, 'beh');
   const canvas = page.getByLabel(/^لوحة رسم المحرف/);
   const box = (await canvas.boundingBox())!;
   const at = (x: number, y: number) => ({ x: box.x + box.width * x, y: box.y + box.height * y });
@@ -130,7 +130,7 @@ test('Alt + سحب من نقطة عادية بأداة التحديد يُخرج
   const { page, context, errors } = await freshPage();
   await createProject(page);
   await addGlyph(page, 'ب', 'beh', 'U+0628');
-  await openGlyph(page, 0);
+  await openGlyph(page, 'beh');
   await drawPolygon(page, [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]);
   await page.getByRole('button', { name: /^تحديد/ }).click();
   const box = (await page.getByLabel(/^لوحة رسم المحرف/).boundingBox())!;
@@ -159,7 +159,7 @@ test('Alt + سحب من نقطة عادية بأداة التحديد يُخرج
   const p2 = s2.page;
   await createProject(p2);
   await addGlyph(p2, 'ب', 'beh', 'U+0628');
-  await openGlyph(p2, 0);
+  await openGlyph(p2, 'beh');
   await drawPolygon(p2, [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]);
   await p2.getByRole('button', { name: /^تحديد/ }).click();
   const b2 = (await p2.getByLabel(/^لوحة رسم المحرف/).boundingBox())!;
@@ -177,4 +177,17 @@ test('Alt + سحب من نقطة عادية بأداة التحديد يُخرج
   assert.ok(g.path.commands.some((c) => c.type === 'Q' || c.type === 'C'), 'Alt + سحب أخرج مقبضين فصار منحنى');
   assert.deepEqual([...errors, ...s2.errors], []);
   await s2.context.close();
+});
+
+test('خانة فارغة: فتح شكل «أول» ينشئ محرفه برمزه ويعود المستخدم إلى الخانة نفسها', async () => {
+  const { page, context, errors } = await freshPage();
+  await createProject(page);
+  await page.getByTestId('slot-beh.isol').click();
+  await page.getByTestId('form-initial').click();
+  await page.getByTestId('form-initial').click();
+  await page.getByLabel(/^لوحة رسم المحرف/).waitFor();
+  await page.getByRole('button', { name: 'الرجوع إلى المشروع' }).click();
+  await page.getByTestId('slot-panel').getByText('beh.init').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
 });

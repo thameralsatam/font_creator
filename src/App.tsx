@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState } from 'react';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
-import { ProjectOverview } from './components/ProjectOverview';
+import { FontScreen } from './components/FontScreen';
 const StudioScreen = lazy(() =>
   import('./components/studio/StudioScreen').then((m) => ({ default: m.StudioScreen }))
 );
@@ -152,7 +152,7 @@ export default function App() {
 
       {screen === 'overview' && activeProject && (
         <div className="flex-1 mx-auto w-full max-w-[1680px] px-2.5 py-3 sm:px-4 sm:py-6 md:px-8 animate-view-fade">
-          <ProjectOverview
+          <FontScreen
             project={activeProject}
             onBackToProjects={() => setView('dashboard')}
             onEnterStudio={handleEnterStudio}
@@ -163,7 +163,7 @@ export default function App() {
             onOpenExport={() => setIsExportOpen(true)}
             onAddNewGlyph={handleAddGlyph}
             onAddPreset={handleAddPreset}
-            onUpdateInfo={(patch) => store.updateProject(activeProject.id, patch)}
+            onCreateAndOpen={(data) => handleEnterStudio(store.addGlyph(activeProject.id, data).id)}
             onRestoreGlyphs={(items, relink) => store.restoreGlyphs(activeProject.id, items, relink)}
             onUpdateProject={(patch) => store.updateProject(activeProject.id, patch)}
             onApplySvgBatch={(adds, replaces) => {

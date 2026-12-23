@@ -39,24 +39,27 @@ export async function freshPage(): Promise<{ page: Page; context: BrowserContext
 }
 
 export async function createProject(page: Page, name = 'اختبار'): Promise<void> {
-  await page.getByRole('button', { name: 'إنشاء مشروع خط جديد' }).first().click();
+  await page.getByRole('button', { name: 'خط جديد' }).click();
   await page.getByPlaceholder('مثال: خط الياقوت').fill(name);
   await page.getByPlaceholder('المصمم').fill('م');
   await page.getByRole('button', { name: 'بدء المشروع' }).click();
-  await page.getByRole('button', { name: 'إضافة محرف' }).waitFor();
+  await page.getByRole('tablist').waitFor();
 }
 
+/** يضيف محرفاً من نافذة المحرف المخصص. ما له خانة في الشبكة يظهر فيها. */
 export async function addGlyph(page: Page, char: string, name: string, unicode: string): Promise<void> {
-  await page.getByRole('button', { name: 'إضافة محرف' }).click();
+  await page.getByRole('button', { name: 'المزيد' }).click();
+  await page.getByText('محرف مخصص').click();
   await page.getByPlaceholder('مثال: ف').fill(char);
   await page.getByPlaceholder('feh').fill(name);
   await page.getByPlaceholder('U+0641').fill(unicode);
   await page.getByRole('button', { name: 'إضافة', exact: true }).click();
 }
 
-/** يفتح بطاقة المحرف (ترتيب البطاقات = ترتيب الإضافة) في الاستوديو. */
-export async function openGlyph(page: Page, index: number): Promise<void> {
-  await page.getByTitle('فتح المحرف في الاستوديو').nth(index).click();
+/** يفتح خانة عربية في المحرر. */
+export async function openGlyph(page: Page, name: string): Promise<void> {
+  await page.getByTestId(`slot-${name}.isol`).click();
+  await page.getByRole('button', { name: 'فتح المحرر' }).click();
   await page.getByLabel(/^لوحة رسم المحرف/).waitFor();
 }
 
