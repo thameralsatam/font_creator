@@ -49,6 +49,14 @@ export interface BuildReport {
   warnings: string[];
 }
 
+/** فحص الاتجاه أثقل فحوص التصدير، ومسارات المحرف لا تُعدَّل في مكانها فتكفي نتيجة واحدة لها. */
+const directions = new WeakMap<Glyph['contours'], boolean>();
+function isWrong(contours: Glyph['contours']): boolean {
+  let wrong = directions.get(contours);
+  if (wrong === undefined) directions.set(contours, (wrong = wrongDirectionCount(contours) > 0));
+  return wrong;
+}
+
 export function parseUnicode(u: string): number | null {
   const m = /^U\+([0-9A-F]{4,6})$/i.exec(u.trim());
   if (!m) return null;
@@ -76,7 +84,7 @@ export function checkProject(raw: FontProject): BuildReport {
   const open = glyphs.filter((g) => g.contours.some((c) => !c.closed));
   if (open.length) warnings.push(t('مسارات مفتوحة ستُغلق بخط مستقيم عند التصدير في: {names}.', { names: list(open.map((g) => g.name)) }));
 
-  const wrong = glyphs.filter((g) => wrongDirectionCount(g.contours) > 0);
+  const wrong = glyphs.filter((g) => isWrong(g.contours));
   if (wrong.length) warnings.push(t('اتجاه مسارات خاطئ (ثقوب قد تظهر مملوءة) في: {names}. استعمل ضبط الاتجاه تلقائياً.', { names: list(wrong.map((g) => g.name)) }));
 
   const empty = glyphs.filter(

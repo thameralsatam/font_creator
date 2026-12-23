@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { VirtualGrid } from './VirtualGrid';
 import {
   BoxSelect,
   Circle,
@@ -265,6 +266,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
     });
   // للعرض فقط: المحارف بمساراتها الفعلية (بمكوّناتها)، فيطابق ما يُرى ما يُصدَّر
   const viewGlyphs = useMemo(() => resolveAll(project), [project.glyphs]);
+  const glyphIndex = useMemo(() => viewGlyphs.findIndex((g) => g.id === glyph.id), [viewGlyphs, glyph.id]);
   const lockedContours = useMemo(
     () => (glyph.components?.length ? resolveGlyph(project, { ...glyph, contours: [] }).contours : undefined),
     [project.glyphs, glyph.components]
@@ -393,8 +395,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
           {(close) => (
             <>
               <MenuLabel>{t('اختر المحرف')}</MenuLabel>
-              <div className="grid grid-cols-4 gap-1 p-1">
-                {viewGlyphs.map((g) => (
+              <VirtualGrid items={viewGlyphs} columns={4} rowHeight={74} focusIndex={glyphIndex} className="max-h-[50vh] p-1">
+                {(g) => (
                   <button
                     key={g.id}
                     type="button"
@@ -414,8 +416,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
                     <GlyphThumb glyph={g} metrics={metrics} className="h-10 w-full" />
                     <span className="max-w-full truncate font-mono text-[10px]">{g.name}</span>
                   </button>
-                ))}
-              </div>
+                )}
+              </VirtualGrid>
             </>
           )}
         </Dropdown>
@@ -695,8 +697,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
         {/* قائمة المحارف الجانبية للشاشات الكبيرة */}
         <aside className={`glass-panel hidden w-52 shrink-0 flex-col overflow-hidden rounded-2xl xl:w-60 ${showList ? 'lg:flex' : ''}`}>
           <p className="shrink-0 px-3 pb-1 pt-3 text-xs text-ink-soft">{t('المحارف ({n})', { n: project.glyphs.length })}</p>
-          <div className="grid min-h-0 flex-1 grid-cols-2 content-start gap-1.5 overflow-y-auto p-2">
-            {viewGlyphs.map((g) => (
+          <VirtualGrid items={viewGlyphs} columns={2} rowHeight={80} focusIndex={glyphIndex} className="min-h-0 flex-1 p-2">
+            {(g) => (
               <button
                 key={g.id}
                 type="button"
@@ -709,8 +711,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
                 <GlyphThumb glyph={g} metrics={metrics} showGrid={false} className="h-14 w-full" />
                 <span dir="ltr" className="w-full truncate text-center font-mono text-[10px] text-ink-soft">{g.name}</span>
               </button>
-            ))}
-          </div>
+            )}
+          </VirtualGrid>
         </aside>
 
         <nav className="flex w-11 shrink-0 flex-col items-center gap-1 self-start rounded-2xl border border-ink/25 bg-surface p-1" aria-label={t('الأدوات')}>
