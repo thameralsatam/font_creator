@@ -20,7 +20,7 @@ const stored = (page: Page): Promise<string[]> =>
   );
 
 async function createFromDashboard(page: Page, name: string): Promise<void> {
-  await page.getByTitle('مشروع خط جديد').click();
+  await page.getByRole('button', { name: 'خط جديد' }).click();
   await page.getByPlaceholder('مثال: خط الياقوت').fill(name);
   await page.getByRole('button', { name: 'بدء المشروع' }).click();
 }
@@ -43,7 +43,7 @@ test('تبويبان: تبويب قديم لا يمحو ما أضافه الآخ
 
 test('فشل الحفظ يظهر تنبيهاً مع تنزيل نسخة احتياطية', async () => {
   const { page, context } = await freshPage();
-  await page.getByTitle(/استيراد خط/).first().waitFor();
+  await page.getByTitle(/استيراد خط/).waitFor();
   await page.evaluate(() => {
     IDBObjectStore.prototype.put = () => {
       throw new DOMException('full', 'QuotaExceededError');
@@ -77,7 +77,7 @@ test('فشل القراءة: لا قائمة فارغة ولا كتابة، وا
 
 test('الترحيل من التخزين القديم: المشاريع تظهر كما هي والقديم يبقى', async () => {
   const { page, context, errors } = await freshPage();
-  await page.getByTitle(/استيراد خط/).first().waitFor();
+  await page.getByTitle(/استيراد خط/).waitFor();
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {

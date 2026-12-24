@@ -1,65 +1,50 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  CheckSquare,
-  Copy,
-  Trash2,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUpDown,
-  ChefHat,
-  Filter,
-  Search,
-  X,
-  Download,
-  Eraser,
-  Layers,
-  Plus,
-  Upload,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckSquare, Copy, Download, Eraser, GitFork, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { isRtl, t, tx } from '../i18n';
-import { type Contour, type FontProject, type Glyph, type GlyphCategory, type GlyphForm, type NewGlyphData } from '../types/font';
+import { type Contour, type FontMetrics, type FontProject, type Glyph, type GlyphForm, type NewGlyphData } from '../types/font';
 import { LIMITS, countNodes, fixDirections } from '../utils/pathEdit';
 import { downloadBlob, downloadTextFile } from '../utils/download';
 import { zipStore } from '../utils/zip';
 import { FORM_OF, splitName } from '../utils/features';
 import { PRESETS } from '../utils/presets';
 import { defaultUnicode } from '../utils/fontLogic';
-import { projectRules } from '../utils/feaParse';
-import { resolveInfo } from '../utils/fontInfo';
 import { glyphToSvg, svgToGlyph } from '../utils/svgGlyph';
-import { type GlyphFilter, type GlyphMeta, type SortMode, NO_FILTER, filterGlyphs, isFiltering, isReady, sortGlyphs } from '../utils/glyphLogic';
-import { CATEGORY_LABEL, FORM_LABEL } from '../utils/labels';
-import { FontTestPanel } from './FontTestPanel';
+import { type GlyphMeta, isReady } from '../utils/glyphLogic';
+import { type SectionId, type Slot, buildSections } from '../utils/slots';
+import { FORM_LABEL } from '../utils/labels';
+import { SpacingView } from './SpacingView';
+import { FontSettingsView } from './FontSettingsView';
 import { type InfoPatch } from './FontInfoModal';
-import { type KitchenSection } from './KitchenPage';
 import { GlyphAddModal } from './GlyphAddModal';
-import { GlyphCard } from './GlyphCard';
+import { GlyphThumb } from './GlyphThumb';
 import { CopyGlyphsModal } from './CopyGlyphsModal';
 import { GlyphEditModal } from './GlyphEditModal';
 import { PresetModal } from './PresetModal';
-import { HelpBookButton } from './help/HelpBook';
+import { HelpBook } from './help/HelpBook';
 import { Button } from './ui/Button';
-import { Dropdown, MenuItem, MenuLabel } from './ui/Dropdown';
+import { Dropdown, MenuDivider, MenuItem } from './ui/Dropdown';
 import { DeriveModal } from './DeriveModal';
 import { resolveAll, resolveGlyph } from '../utils/composites';
 import { Modal, ModalActions } from './ui/Modal';
-import { CountChip, VersionPill } from './ui/Pill';
 import { Toast } from './ui/Toast';
 
-interface ProjectOverviewProps {
+interface FontScreenProps {
   project: FontProject;
   onBackToProjects: () => void;
   onEnterStudio: (glyphId?: string) => void;
-  onOpenKitchen: (section: KitchenSection) => void;
+  onSaveMetrics: (updates: { metrics: FontMetrics }) => void;
+  onUpdateInfo: (patch: InfoPatch) => void;
+  onUpdateGlyph: (glyphId: string, updater: (g: Glyph) => Glyph) => void;
   onOpenExport: () => void;
   onAddNewGlyph: (glyphData: NewGlyphData) => void;
+  /** ينشئ محرف خانة فارغة ويفتحه في المحرر. */
+  onCreateAndOpen: (glyphData: NewGlyphData) => void;
   onAddPreset: (items: NewGlyphData[]) => void;
   onEditGlyph: (glyphId: string, meta: GlyphMeta) => void;
   onDeleteGlyph: (glyphId: string) => void;
   onDeleteGlyphs: (glyphIds: string[]) => void;
   onDuplicateGlyph: (glyphId: string) => void;
   onAddDerived: (glyphs: Glyph[]) => void;
-  onUpdateInfo: (patch: InfoPatch) => void;
   onUpdateProject: (patch: Partial<FontProject>) => void;
   onSetGlyphSvg: (glyphId: string, contours: Contour[], advanceWidth: number) => void;
   onRestoreGlyphs: (items: Array<{ glyph: Glyph; index: number }>, relink?: Glyph[]) => void;
@@ -71,24 +56,51 @@ interface ProjectOverviewProps {
   ) => void;
 }
 
-const PAGE = 60;
+const PAGE = 150;
 const BackIcon = isRtl() ? ArrowRight : ArrowLeft;
 const icon = 'h-4 w-4 stroke-[1.5]';
 
-const SORTS: Array<{ id: SortMode; label: string }> = [
-  { id: 'ready', label: t('الجاهزة أولاً') },
-  { id: 'added', label: t('حسب الإضافة') },
-  { id: 'code', label: t('حسب اليونيكود') },
+type Tab = SectionId | 'others';
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: 'arabic', label: t('عربي') },
+  { id: 'latin', label: t('لاتيني') },
+  { id: 'digits', label: t('أرقام') },
+  { id: 'symbols', label: t('رموز') },
+  { id: 'others', label: t('أخرى') },
 ];
 
-export const ProjectOverview: React.FC<ProjectOverviewProps> = (props) => {
-  const { project, onBackToProjects, onEnterStudio, onOpenExport, onUpdateInfo } = props;
+type View = 'glyphs' | 'spacing' | 'font';
+
+interface Place {
+  view: View;
+  text: string;
+  tab: Tab;
+  picked: string | null;
+  form: GlyphForm;
+}
+/** آخر قسم وخانة لكل مشروع، فيعود المستخدم من المحرر إلى مكانه. */
+const places = new Map<string, Place>();
+
+const slotKey = (s: Slot) => s.glyph?.id ?? s.data.name;
+const drawn = (g?: Glyph) => !!g && g.contours.length > 0 && isReady(g);
+
+export const FontScreen: React.FC<FontScreenProps> = (props) => {
+  const { project, onBackToProjects, onEnterStudio, onOpenExport } = props;
   const { metrics } = project;
   // للعرض والفحص: المحارف بمساراتها الفعلية. التعديل والتراجع يعملان على المحارف الأصلية (project.glyphs)
   const glyphs = useMemo(() => resolveAll(project), [project.glyphs]);
+  const { sections, others } = useMemo(() => buildSections(glyphs), [glyphs]);
 
-  const [sort, setSort] = useState<SortMode>('ready');
+  const [place, setPlace] = useState<Place>(() => places.get(project.id) ?? { view: 'glyphs', text: 'باب دار', tab: 'arabic', picked: null, form: 'isolated' }); // i18n-keep
+  const go = (patch: Partial<Place>) =>
+    setPlace((p) => {
+      const next = { ...p, ...patch };
+      places.set(project.id, next);
+      return next;
+    });
+  const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
+  const [showHelp, setShowHelp] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showPreset, setShowPreset] = useState(false);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
@@ -111,7 +123,6 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = (props) => {
   const [derivingId, setDerivingId] = useState<string | null>(null);
   const [bulkWarn, setBulkWarn] = useState<{ ids: string[]; message: string } | null>(null);
   const [svgError, setSvgError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<GlyphFilter>(NO_FILTER);
   const [undo, setUndo] = useState<{ message: string; items: Array<{ glyph: Glyph; index: number }>; relink: Glyph[] } | null>(null);
   const undoTimer = useRef<number | undefined>(undefined);
   const svgInput = useRef<HTMLInputElement>(null);
@@ -126,7 +137,6 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = (props) => {
   // الدوال المرسلة للبطاقات ثابتة حتى لا تُعاد رسم مئات البطاقات مع كل تغيير
   const latest = useRef(props);
   latest.current = props;
-  const open = useCallback((id: string) => latest.current.onEnterStudio(id), []);
   const duplicate = useCallback((id: string) => latest.current.onDuplicateGlyph(id), []);
   const exportSvg = useCallback((id: string) => {
     const { project: p } = latest.current;
@@ -210,13 +220,24 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = (props) => {
     props.onSetGlyphSvg(id, merged, target.advanceWidth);
   };
 
-  const info = resolveInfo(project);
-  const sorted = useMemo(() => sortGlyphs(glyphs, sort), [glyphs, sort]);
-  const shown = useMemo(() => filterGlyphs(sorted, filter), [sorted, filter]);
-  const filtering = isFiltering(filter);
-  const patchFilter = (p: Partial<GlyphFilter>) => {
-    setFilter((f) => ({ ...f, ...p }));
-    setLimit(PAGE);
+  const q = query.trim().toLowerCase();
+  const list: Slot[] = useMemo(() => {
+    if (!q) return place.tab === 'others' ? others : sections[place.tab];
+    return glyphs
+      .filter((g) => g.name.toLowerCase().includes(q) || g.char.toLowerCase() === q || g.unicode.toLowerCase().includes(q))
+      .map((g) => ({ data: g, glyph: g }));
+  }, [q, place.tab, sections, others, glyphs]);
+  const shown = list.slice(0, limit);
+  const current = list.find((s) => slotKey(s) === place.picked || s.data.name === place.picked) ?? null;
+  const part = current?.forms?.find((f) => f.form === place.form) ?? current?.forms?.[0] ?? current;
+  const glyph = part?.glyph;
+
+  const openPart = (p: { data: NewGlyphData; glyph?: Glyph }) => (p.glyph ? onEnterStudio(p.glyph.id) : props.onCreateAndOpen(p.data));
+  const press = (s: Slot) => {
+    if (selecting) return s.glyph && toggle(s.glyph.id);
+    // الضغطة الأولى تختار الخانة، والثانية تفتحها
+    if (current && slotKey(current) === slotKey(s)) return openPart(part!);
+    go({ picked: slotKey(s), form: 'isolated' });
   };
 
   /** أسماء المحارف المعتمدة على المحذوف مكوّناً، وهذه يُفك ارتباطها قبل الحذف فيبقى شكلها كما هو. */
@@ -249,242 +270,218 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = (props) => {
   };
 
   const notReadyIds = useMemo(() => glyphs.filter((g) => !isReady(g)).map((g) => g.id), [glyphs]);
-  const ready = glyphs.length - notReadyIds.length;
-  const rules = useMemo(() => projectRules({ glyphs, customFea: project.customFea }).rules.length, [glyphs, project.customFea]);
   const editing = glyphs.find((g) => g.id === editingId) ?? null;
   const deleting = glyphs.find((g) => g.id === deletingId) ?? null;
-  const isEmpty = glyphs.length === 0;
+
+  const navItem = (view: View, label: string) => (
+    <button
+      type="button"
+      onClick={() => {
+        go({ view });
+        window.scrollTo({ top: 0 });
+      }}
+      aria-current={place.view === view ? 'page' : undefined}
+      className={`min-h-14 flex-1 border-t-[3px] text-sm sm:min-h-10 sm:flex-none sm:rounded-xl sm:border-0 sm:px-6 ${
+        place.view === view ? 'border-ink text-ink sm:bg-ink sm:text-paper' : 'border-transparent text-ink-soft'
+      }`}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-5 lg:grid lg:grid-cols-[21rem_minmax(0,1fr)] lg:items-start lg:gap-6">
-      <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
-      {/* الترويسة */}
-      <header className="capsule flex flex-col gap-2.5 p-3 sm:p-4">
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          <Button variant="quiet" icon title={t('الرجوع إلى قائمة المشاريع')} onClick={onBackToProjects}>
-            <BackIcon className={icon} />
-          </Button>
-          <h1 className="min-w-0 flex-1 truncate text-base sm:text-xl" title={project.name}>{project.name}</h1>
-          <Button variant="secondary" title={t('مطبخ الخط')} onClick={() => props.onOpenKitchen('features')}>
-            <ChefHat className={icon} />
-            <span>{t('مطبخ الخط')}</span>
-          </Button>
-          <HelpBookButton iconOnly />
-          <Button variant="primary" icon onClick={onOpenExport} title={t('تصدير الخط')}>
-            <Download className={icon} />
-          </Button>
-        </div>
-
-        <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
-          <VersionPill version={project.version} />
-          <span dir="ltr" className="chip chip-ghost font-mono">{info.subfamily}</span>
-          <span className="chip chip-ghost min-w-0 max-w-full truncate" title={project.designer}>{project.designer}</span>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { label: t('مكتمل'), value: ready },
-            { label: t('ناقص'), value: notReadyIds.length },
-            { label: t('قاعدة'), value: rules },
-          ].map((stat) => (
-            <div key={stat.label} className="plate flex flex-col items-center gap-0.5 py-1.5 sm:py-2">
-              <span className="font-mono text-base sm:text-lg leading-none">{stat.value}</span>
-              <span className="text-[10px] sm:text-[11px] text-ink-soft">{stat.label}</span>
-            </div>
-          ))}
-        </div>
+    <div className="flex flex-col gap-4 pb-16 sm:pb-0">
+      <header className="flex items-center gap-2">
+        <Button variant="quiet" icon title={t('الرجوع إلى قائمة المشاريع')} onClick={onBackToProjects}>
+          <BackIcon className={icon} />
+        </Button>
+        <h1 className="min-w-0 flex-1 truncate text-lg" title={project.name}>{project.name}</h1>
+        {place.view === 'glyphs' && (
+        <Dropdown label={t('المزيد')} iconOnly framed icon={<MoreHorizontal className={icon} />} placement="bottom" width={230}>
+          {(close) => {
+            const run = (fn: () => void) => () => {
+              close();
+              fn();
+            };
+            return (
+              <>
+                <MenuItem label={t('محرف مخصص')} icon={<Plus className={icon} />} onClick={run(() => setShowAdd(true))} />
+                <MenuItem label={t('مجموعات جاهزة')} icon={<Layers className={icon} />} onClick={run(() => setShowPreset(true))} />
+                <MenuItem label={t('تحديد عدة محارف')} icon={<CheckSquare className={icon} />} onClick={run(() => setSelecting(true))} />
+                <MenuDivider />
+                <MenuItem label={t('استيراد ملفات SVG')} icon={<Upload className={icon} />} onClick={run(() => batchInput.current?.click())} />
+                <MenuItem label={t('تصدير كل المحارف')} icon={<Download className={icon} />} onClick={run(exportAllSvg)} />
+                {notReadyIds.length > 0 && <MenuItem label={t('حذف المحارف الفارغة')} icon={<Eraser className={icon} />} hint={String(notReadyIds.length)} onClick={run(() => setConfirmEmpty(true))} />}
+                <MenuDivider />
+                <MenuItem label={t('كتاب التعليمات')} onClick={run(() => setShowHelp(true))} />
+              </>
+            );
+          }}
+        </Dropdown>
+        )}
+        <Button variant="primary" onClick={onOpenExport}>
+          <Download className={icon} />
+          <span>{t('تصدير الخط')}</span>
+        </Button>
       </header>
 
-      <FontTestPanel project={project} />
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-ink/10 bg-surface sm:sticky sm:top-2 sm:bottom-auto sm:gap-1 sm:self-center sm:rounded-2xl sm:border-0 sm:p-1">
+        {navItem('glyphs', t('الحروف'))}
+        {navItem('spacing', t('المسافات'))}
+        {navItem('font', t('الخط'))}
+      </nav>
+
+      {place.view === 'spacing' && (
+        <SpacingView project={project} text={place.text} onText={(text) => go({ text })} onKerning={(kerning) => props.onUpdateProject({ kerning })} onUpdateGlyph={props.onUpdateGlyph} />
+      )}
+      {place.view === 'font' && (
+        <FontSettingsView
+          project={project}
+          onUpdateProject={props.onUpdateProject}
+          onSaveMetrics={props.onSaveMetrics}
+          onUpdateInfo={props.onUpdateInfo}
+          onAddGlyphs={props.onAddPreset}
+          onOpenGlyph={(id) => onEnterStudio(id)}
+          onExport={onOpenExport}
+        />
+      )}
+
+      {place.view === 'glyphs' && (
+        <>
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="tablist" className="flex min-w-0 flex-1 gap-1 sm:flex-none">
+          {TABS.filter((x) => x.id !== 'others' || others.length > 0).map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="tab"
+              aria-selected={!q && place.tab === x.id}
+              onClick={() => {
+                setQuery('');
+                setLimit(PAGE);
+                go({ tab: x.id, picked: null });
+              }}
+              className={`min-h-11 flex-1 rounded-xl border px-3 text-sm sm:flex-none sm:px-5 ${!q && place.tab === x.id ? 'border-ink bg-ink text-paper' : 'border-ink/20 bg-surface'}`}
+            >
+              {x.label}
+            </button>
+          ))}
+        </div>
+        <label className="relative w-full sm:ms-auto sm:w-64">
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[1.5] text-ink-soft" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(PAGE);
+            }}
+            placeholder={t('ابحث بالاسم أو الحرف أو الرمز')}
+            aria-label={t('بحث في المحارف')}
+            className="field ps-9"
+          />
+        </label>
       </div>
 
-      {/* المحارف */}
-      <section className="flex min-w-0 flex-col gap-3">
-        <div className="flex items-center justify-between gap-2.5 px-0.5">
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <h2 className="text-base sm:text-lg">{t('المحارف')}</h2>
-            <CountChip value={glyphs.length} />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1">
+          {list.length === 0 && <p className="py-10 text-center text-sm text-ink-soft">{t('لا محارف مطابقة.')}</p>}
+          <div className="grid grid-cols-5 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] sm:gap-3">
+            {shown.map((s) => {
+              const on = selecting ? !!s.glyph && picked.has(s.glyph.id) : !!current && slotKey(current) === slotKey(s);
+              return (
+                <button
+                  key={slotKey(s)}
+                  type="button"
+                  title={s.glyph?.name ?? s.data.name}
+                  data-testid={`slot-${s.data.name}`}
+                  aria-pressed={on}
+                  disabled={selecting && !s.glyph}
+                  onClick={() => press(s)}
+                  className={`flex aspect-square flex-col items-center justify-center overflow-hidden rounded-2xl transition-colors ${on ? 'bg-sand ring-2 ring-ink' : drawn(s.glyph) ? 'bg-surface shadow-sm' : 'bg-ink/[0.04] hover:bg-ink/[0.08]'} disabled:opacity-40`}
+                >
+                  {drawn(s.glyph) ? (
+                    <GlyphThumb glyph={s.glyph!} metrics={metrics} showGrid={false} className="h-full w-full p-1" />
+                  ) : (
+                    <span className="font-heading text-xl text-ink/45">{s.data.char || '·'}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
-          {!isEmpty && (
-            <div className="flex items-center gap-1 sm:gap-1.5">
-              <Dropdown label={t('ترتيب وملفات وتنظيف')} iconOnly framed icon={<ArrowUpDown className={icon} />} placement="bottom" width={210}>
-                {(close) => (
-                  <>
-                    <MenuLabel>{t('ترتيب العرض')}</MenuLabel>
-                    {SORTS.map((s) => (
-                      <MenuItem
-                        key={s.id}
-                        label={s.label}
-                        active={sort === s.id}
-                        onClick={() => {
-                          setSort(s.id);
-                          setLimit(PAGE);
-                          close();
-                        }}
-                      />
-                    ))}
-                    <MenuLabel>{t('ملفات SVG')}</MenuLabel>
-                    <MenuItem
-                      label={t('استيراد عدة ملفات')}
-                      icon={<Upload className={icon} />}
-                      onClick={() => {
-                        close();
-                        batchInput.current?.click();
-                      }}
-                    />
-                    <MenuItem
-                      label={t('تصدير كل المحارف')}
-                      icon={<Download className={icon} />}
-                      onClick={() => {
-                        close();
-                        exportAllSvg();
-                      }}
-                    />
-                    {notReadyIds.length > 0 && (
-                      <>
-                        <MenuLabel>{t('تنظيف')}</MenuLabel>
-                        <MenuItem
-                          label={t('حذف المحارف الفارغة')}
-                          icon={<Eraser className={icon} />}
-                          hint={String(notReadyIds.length)}
-                          onClick={() => {
-                            close();
-                            setConfirmEmpty(true);
-                          }}
-                        />
-                      </>
-                    )}
-                  </>
-                )}
-              </Dropdown>
-              <Button variant="secondary" icon active={selecting} title={t('تحديد عدة محارف')} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
-                <CheckSquare className={icon} />
-              </Button>
-              <Button variant="secondary" icon title={t('مجموعات جاهزة')} onClick={() => setShowPreset(true)}>
-                <Layers className={icon} />
-              </Button>
-              <Button variant="primary" icon title={t('إضافة محرف')} onClick={() => setShowAdd(true)}>
-                <Plus className={icon} />
-              </Button>
+          {list.length > limit && (
+            <div className="mt-3 flex justify-center">
+              <Button onClick={() => setLimit((n) => n + PAGE)}>{t('عرض المزيد ({n})', { n: list.length - limit })}</Button>
             </div>
           )}
         </div>
 
-        {!isEmpty && (
-          <div className="flex items-center gap-1.5">
-            <label className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 stroke-[1.5] text-ink-soft" />
-              <input
-                type="search"
-                value={filter.query}
-                onChange={(e) => patchFilter({ query: e.target.value })}
-                placeholder={t('ابحث بالاسم أو الحرف أو الرمز')}
-                aria-label={t('بحث في المحارف')}
-                className="field ps-9"
-              />
-            </label>
-            <Dropdown
-              label={t('تصفية المحارف')}
-              iconOnly
-              framed
-              active={filter.status !== 'all' || filter.category !== 'all' || filter.form !== 'all'}
-              icon={<Filter className={icon} />}
-              placement="bottom"
-              width={220}
-            >
-              {() => (
-                <>
-                  <MenuLabel>{t('الحالة')}</MenuLabel>
-                  {([['all', t('الكل')], ['ready', t('المرسومة')], ['empty', t('الفارغة')]] as const).map(([id, label]) => (
-                    <MenuItem key={id} label={label} active={filter.status === id} onClick={() => patchFilter({ status: id })} />
-                  ))}
-                  <MenuLabel>{t('التصنيف')}</MenuLabel>
-                  <MenuItem label={t('الكل')} active={filter.category === 'all'} onClick={() => patchFilter({ category: 'all' })} />
-                  {(Object.keys(CATEGORY_LABEL) as GlyphCategory[]).map((id) => (
-                    <MenuItem key={id} label={CATEGORY_LABEL[id]} active={filter.category === id} onClick={() => patchFilter({ category: id })} />
-                  ))}
-                  <MenuLabel>{t('الشكل')}</MenuLabel>
-                  <MenuItem label={t('الكل')} active={filter.form === 'all'} onClick={() => patchFilter({ form: 'all' })} />
-                  {(Object.keys(FORM_LABEL) as GlyphForm[]).map((id) => (
-                    <MenuItem key={id} label={FORM_LABEL[id]} active={filter.form === id} onClick={() => patchFilter({ form: id })} />
-                  ))}
-                </>
+        {current && part && !selecting && (
+          <aside data-testid="slot-panel" className="sticky bottom-16 z-20 flex flex-col gap-2 rounded-2xl border border-ink/20 bg-paper-deep p-2.5 shadow-lg sm:bottom-3 lg:top-3 lg:bottom-auto lg:w-72 lg:shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="font-heading text-3xl lg:text-6xl">{current.data.char}</span>
+              <span dir="ltr" className="min-w-0 flex-1 truncate text-end font-mono text-xs text-ink-soft">{glyph?.name ?? part.data.name}</span>
+              {glyph && (
+                <Dropdown label={t('إجراءات المحرف')} iconOnly framed icon={<MoreHorizontal className={icon} />} width={220}>
+                  {(close) => {
+                    const run = (fn: () => void) => () => {
+                      close();
+                      fn();
+                    };
+                    return (
+                      <>
+                        <MenuItem label={t('تعديل البيانات')} icon={<Pencil className={icon} />} onClick={run(() => setEditingId(glyph.id))} />
+                        <MenuItem label={t('تكرار')} icon={<Copy className={icon} />} onClick={run(() => duplicate(glyph.id))} />
+                        <MenuItem label={t('اشتق من هذا المحرف…')} icon={<GitFork className={icon} />} onClick={run(() => setDerivingId(glyph.id))} />
+                        <MenuItem label={t('تصدير SVG')} icon={<Download className={icon} />} onClick={run(() => exportSvg(glyph.id))} />
+                        <MenuItem label={t('إضافة رسم من SVG')} icon={<Upload className={icon} />} onClick={run(() => importSvg(glyph.id))} />
+                        <MenuItem label={t('حذف')} icon={<Trash2 className={icon} />} onClick={run(() => setDeletingId(glyph.id))} />
+                      </>
+                    );
+                  }}
+                </Dropdown>
               )}
-            </Dropdown>
-          </div>
-        )}
-
-        {filtering && (
-          <div className="flex items-center justify-between gap-2 px-0.5 text-xs text-ink-soft">
-            <span>
-              {tx('{a} من {b} محرف', { a: <span className="font-mono text-ink">{shown.length}</span>, b: <span className="font-mono">{glyphs.length}</span> })}
-            </span>
-            <Button variant="quiet" onClick={() => patchFilter(NO_FILTER)}>
-              <X className="h-3.5 w-3.5 stroke-[1.5]" />
-              <span>{t('مسح التصفية')}</span>
-            </Button>
-          </div>
-        )}
-
-        {isEmpty ? (
-          <div className="card-flat flex flex-col items-center rounded-2xl p-8 text-center sm:p-10">
-            <p className="mb-1 text-base">{t('لا توجد محارف في هذا المشروع حتى الآن')}</p>
-            <p className="mb-4 max-w-sm text-xs leading-relaxed text-ink-soft">
-              {t('أضف محرفك الأول، أو اختر مجموعة جاهزة للبدء مباشرة في رسم خطك.')}
-            </p>
-            <div className="flex items-center gap-2.5">
-              <Button variant="primary" onClick={() => setShowAdd(true)}>
-                <Plus className={icon} />
-                <span>{t('إضافة محرف')}</span>
-              </Button>
-              <Button onClick={() => setShowPreset(true)}>
-                <Layers className={icon} />
-                <span>{t('مجموعات جاهزة')}</span>
-              </Button>
+              <Button variant="primary" onClick={() => openPart(part)}>{t('فتح المحرر')}</Button>
             </div>
-          </div>
-        ) : (
-          shown.length === 0 ? (
-            <p className="py-10 text-center text-sm text-ink-soft">{t('لا توجد محارف تطابق البحث أو التصفية.')}</p>
-          ) : (
-          <>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-7">
-              {shown.slice(0, limit).map((g) => (
-                <GlyphCard
-                  key={g.id}
-                  glyph={g}
-                  metrics={metrics}
-                  onOpen={open}
-                  onEdit={setEditingId}
-                  onDuplicate={duplicate}
-                  onDerive={setDerivingId}
-                  onDelete={setDeletingId}
-                  onExportSvg={exportSvg}
-                  onImportSvg={importSvg}
-                  selecting={selecting}
-                  selected={picked.has(g.id)}
-                  onToggle={toggle}
-                />
-              ))}
-            </div>
-            {shown.length > limit && (
-              <div className="flex justify-center">
-                <Button onClick={() => setLimit((n) => n + PAGE)}>
-                  {t('عرض المزيد ({n})', { n: shown.length - limit })}
-                </Button>
+            {current.forms && (
+              <div className="grid grid-cols-4 gap-1.5">
+                {current.forms.map((f) => {
+                  const on = f === part;
+                  return (
+                    <button
+                      key={f.form}
+                      type="button"
+                      aria-pressed={on}
+                      data-testid={`form-${f.form}`}
+                      onClick={() => (on ? openPart(f) : go({ form: f.form }))}
+                      className={`flex h-20 flex-col items-center justify-center gap-0.5 rounded-xl border bg-surface ${on ? 'border-2 border-ink' : 'border-ink/20'}`}
+                    >
+                      {drawn(f.glyph) ? (
+                        <GlyphThumb glyph={f.glyph!} metrics={metrics} showGrid={false} className="h-11 w-full" />
+                      ) : (
+                        <span className="font-heading text-2xl text-ink/45">
+                          {(f.form === 'medial' || f.form === 'final' ? '\u0640' : '') + current.data.char + (f.form === 'initial' || f.form === 'medial' ? '\u0640' : '')}
+                        </span>
+                      )}
+                      <span className="text-[11px] text-ink-soft">{FORM_LABEL[f.form]}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
-          </>
-          )
+          </aside>
         )}
-      </section>
+      </div>
+
+        </>
+      )}
 
       {selecting && (
-        <div className="capsule sticky bottom-3 z-30 flex flex-wrap items-center gap-1.5 p-2 shadow-xl">
+        <div className="capsule sticky bottom-16 z-30 flex flex-wrap items-center gap-1.5 p-2 shadow-xl">
           <span className="px-2 text-sm">
             {tx('{n} محدد', { n: <span className="font-mono">{picked.size}</span> })}
           </span>
-          <Button variant="quiet" onClick={() => setPicked(new Set(shown.map((g) => g.id)))}>{t('تحديد المعروض')}</Button>
+          <Button variant="quiet" onClick={() => setPicked(new Set(list.flatMap((s) => (s.glyph ? [s.glyph.id] : []))))}>{t('تحديد المعروض')}</Button>
           <Button variant="quiet" disabled={picked.size === 0} onClick={() => setPicked(new Set())}>{t('مسح التحديد')}</Button>
           <span className="flex-1" />
           <Button variant="secondary" disabled={picked.size === 0} onClick={() => setShowCopy(true)}>
@@ -507,6 +504,8 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = (props) => {
           <Button variant="quiet" onClick={stopSelecting}>{t('إنهاء')}</Button>
         </div>
       )}
+
+      {showHelp && <HelpBook onClose={() => setShowHelp(false)} />}
 
       {showCopy && (
         <CopyGlyphsModal

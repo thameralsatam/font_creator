@@ -1,10 +1,9 @@
 import { Suspense, lazy, useState } from 'react';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
-import { ProjectOverview } from './components/ProjectOverview';
+import { FontScreen } from './components/FontScreen';
 const StudioScreen = lazy(() =>
   import('./components/studio/StudioScreen').then((m) => ({ default: m.StudioScreen }))
 );
-import { KitchenPage, type KitchenSection } from './components/KitchenPage';
 import { ExportModal } from './components/ExportModal';
 import { SaveBanner } from './components/SaveBanner';
 import { useProjects } from './state/useProjects';
@@ -15,7 +14,7 @@ import { t } from './i18n';
 import { applyGlyphMeta, duplicateGlyph, type GlyphMeta } from './utils/glyphLogic';
 import { glyphsForCopy } from './utils/composites';
 
-export type AppView = 'dashboard' | 'overview' | 'studio' | 'kitchen';
+export type AppView = 'dashboard' | 'overview' | 'studio';
 
 export default function App() {
   const store = useProjects();
@@ -24,7 +23,6 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [selectedGlyphId, setSelectedGlyphId] = useState<string | null>(null);
   const [view, setView] = useState<AppView>('dashboard');
-  const [kitchenSection, setKitchenSection] = useState<KitchenSection>('features');
   const [isExportOpen, setIsExportOpen] = useState(false);
 
   // لا يوجد مشروع افتراضي بديل: إن لم يوجد المشروع المطلوب نبقى في القائمة
@@ -152,18 +150,17 @@ export default function App() {
 
       {screen === 'overview' && activeProject && (
         <div className="flex-1 mx-auto w-full max-w-[1680px] px-2.5 py-3 sm:px-4 sm:py-6 md:px-8 animate-view-fade">
-          <ProjectOverview
+          <FontScreen
             project={activeProject}
             onBackToProjects={() => setView('dashboard')}
             onEnterStudio={handleEnterStudio}
-            onOpenKitchen={(sec) => {
-              setKitchenSection(sec);
-              setView('kitchen');
-            }}
+            onSaveMetrics={handleSaveMetrics}
+            onUpdateInfo={(patch) => store.updateProject(activeProject.id, patch)}
+            onUpdateGlyph={(id, updater) => store.updateGlyph(activeProject.id, id, updater)}
             onOpenExport={() => setIsExportOpen(true)}
             onAddNewGlyph={handleAddGlyph}
             onAddPreset={handleAddPreset}
-            onUpdateInfo={(patch) => store.updateProject(activeProject.id, patch)}
+            onCreateAndOpen={(data) => handleEnterStudio(store.addGlyph(activeProject.id, data).id)}
             onRestoreGlyphs={(items, relink) => store.restoreGlyphs(activeProject.id, items, relink)}
             onUpdateProject={(patch) => store.updateProject(activeProject.id, patch)}
             onApplySvgBatch={(adds, replaces) => {
@@ -187,22 +184,6 @@ export default function App() {
             onCopyToProject={(targetId, ids, replace) =>
               store.copyGlyphsToProject(targetId, glyphsForCopy(activeProject, ids), replace)
             }
-          />
-        </div>
-      )}
-
-      {screen === 'kitchen' && activeProject && (
-        <div className="flex-1 mx-auto w-full max-w-[1680px] px-2.5 py-3 sm:px-4 sm:py-6 md:px-8 animate-view-fade">
-          <KitchenPage
-            key={activeProject.id}
-            project={activeProject}
-            initial={kitchenSection}
-            onClose={() => setView('overview')}
-            onUpdateProject={(patch) => store.updateProject(activeProject.id, patch)}
-            onSaveMetrics={handleSaveMetrics}
-            onUpdateInfo={(patch) => store.updateProject(activeProject.id, patch)}
-            onAddGlyphs={handleAddPreset}
-            onOpenGlyph={handleEnterStudio}
           />
         </div>
       )}
