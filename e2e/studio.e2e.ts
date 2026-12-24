@@ -191,3 +191,22 @@ test('خانة فارغة: فتح شكل «أول» ينشئ محرفه برمز
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('الأقسام الثلاثة: ضبط مسافة بين حرفين يبقى بعد التنقل، وحفظ المقاييس يعود إلى قائمة الخط', async () => {
+  const { page, context, errors } = await freshPage();
+  await createProject(page);
+  await addGlyph(page, 'ا', 'alef.isol', 'U+0627');
+  await addGlyph(page, 'ب', 'beh.isol', 'U+0628');
+  await page.getByRole('button', { name: 'المسافات' }).click();
+  await page.getByLabel('نص التجربة').fill('اب');
+  await page.getByRole('button', { name: 'زيادة' }).last().click();
+  await page.getByRole('button', { name: 'الحروف' }).click();
+  await page.getByRole('button', { name: 'المسافات' }).click();
+  await page.getByText('الأزواج المضبوطة (1)').waitFor();
+  await page.getByRole('button', { name: 'الخط', exact: true }).click();
+  await page.getByRole('button', { name: /^المقاييس/ }).click();
+  await page.getByRole('button', { name: 'حفظ المقاييس' }).click();
+  await page.getByText('فحص الخط').waitFor();
+  assert.deepEqual(errors, []);
+  await context.close();
+});

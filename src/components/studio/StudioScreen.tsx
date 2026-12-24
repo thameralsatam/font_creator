@@ -48,12 +48,10 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { isRtl, t } from '../../i18n';
-import { type AnchorPoint, type Guide, type Connector, type FontMetrics, type FontProject, type Glyph } from '../../types/font';
-import { MAX_CONNECTORS } from '../../utils/glyphLogic';
+import { type AnchorPoint, type Guide, type FontMetrics, type FontProject, type Glyph } from '../../types/font';
 import { uid } from '../../utils/fontLogic';
 import { ANCHOR_LABEL } from '../../utils/labels';
 import { centerOnOrigin } from '../../utils/pathEdit';
-import { ConnectorPreview } from '../ConnectorPreview';
 import { DrawingAids, findGlyph, type Neighbors, type Trace } from './DrawingAids';
 import { boundsOf, GRID_CHAIN } from '../../utils/pathEdit';
 import { defaultAnchorPos, type InkBox } from '../../utils/anchorDefaults';
@@ -225,7 +223,6 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   glyph,
   onSelectGlyph,
   onUpdateGlyph,
-  onUpdateProject,
   onBack,
 }) => {
   const { metrics } = project;
@@ -278,19 +275,6 @@ const StudioInner: React.FC<StudioScreenProps> = ({
     [viewGlyphs, neighbors]
   );
   const clampInt = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
-  const connectors = project.connectors ?? [];
-  const saveSelectionAsConnector = () => {
-    const picked = editor.selectedContours();
-    if (picked.length === 0) return editor.notify(t('حدد نقاط الوصلة أولاً.'));
-    if (connectors.length >= MAX_CONNECTORS) return editor.notify(t('وصلت إلى حد الوصلات ({n}).', { n: MAX_CONNECTORS }));
-    const next: Connector = {
-      id: uid('conn'),
-      name: t('وصلة {n}', { n: connectors.length + 1 }),
-      contours: centerOnOrigin(picked),
-    };
-    onUpdateProject({ connectors: [...connectors, next] });
-    editor.notify(t('حُفظت الوصلة. غيّر اسمها من «مطبخ الخط».'));
-  };
   const svgInput = useRef<HTMLInputElement>(null);
 
   // Esc في وضع التعليمات: يغلق الشرح أولاً ثم يطفئ الوضع
@@ -623,34 +607,6 @@ const StudioInner: React.FC<StudioScreenProps> = ({
                 disabled={!hasDrawing && !lockedContours?.length}
                 onClick={() => {
                   editor.centerGlyph();
-                  close();
-                }}
-              />
-              <MenuDivider />
-              <MenuLabel>{t('وصلات المشروع ({n})', { n: connectors.length })}</MenuLabel>
-              {connectors.length === 0 && (
-                <p className="px-3 py-2 text-xs leading-6 text-ink-soft">
-                  {t('لا وصلات بعد. حدد مسارات واحفظها وصلة، أو أضفها من «مطبخ الخط».')}
-                </p>
-              )}
-              {connectors.map((c) => (
-                <MenuItem
-                  key={c.id}
-                  label={c.name}
-                  helpId="connectors.insert"
-                  icon={<ConnectorPreview contours={c.contours} className="h-5 w-7" />}
-                  onClick={() => {
-                    editor.insertConnector(c.contours);
-                    close();
-                  }}
-                />
-              ))}
-              <MenuItem
-                label={t('حفظ المحدد كوصلة')}
-                helpId="connectors.save"
-                disabled={!hasSelection}
-                onClick={() => {
-                  saveSelectionAsConnector();
                   close();
                 }}
               />

@@ -6,7 +6,7 @@ import { isReady } from '../utils/glyphLogic';
 import { FontInfoModal, type InfoPatch } from './FontInfoModal';
 import { GlyphThumb } from './GlyphThumb';
 import { HelpBook } from './help/HelpBook';
-import { StorageModal, downloadBackup } from './StorageModal';
+import { StorageModal } from './StorageModal';
 import { backupDue, lastBackupTime } from '../utils/storage';
 import { uid } from '../utils/fontLogic';
 import { ImportFontButton } from './ImportFontButton';
@@ -82,9 +82,7 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
   const [deleting, setDeleting] = useState<FontProject | null>(null);
   const [showHelp, setShowHelp] = useState(false);
   const [showStorage, setShowStorage] = useState(false);
-  const [remindHidden, setRemindHidden] = useState(false);
-  const [backedUp, setBackedUp] = useState(false);
-  const needBackup = !remindHidden && !backedUp && backupDue(Date.now(), lastBackupTime(), projects.length > 0);
+  const needBackup = backupDue(Date.now(), lastBackupTime(), projects.length > 0);
   const restore = (list: FontProject[]) =>
     list.forEach((p) =>
       onImportProject(projects.some((x) => x.id === p.id) ? { ...p, id: uid('project'), name: t('{name} (مستعاد)', { name: p.name }) } : p)
@@ -122,14 +120,21 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
         <h1 className="truncate text-2xl">{t('صانع الخطوط')}</h1>
         <div className="flex shrink-0 items-center gap-1.5">
           <LangButton />
+          <span className="relative">
           <Dropdown label={t('الإعدادات')} iconOnly framed icon={<Settings2 className={icon} />} placement="bottom" width={220}>
             {(close) => (
               <>
                 <MenuItem label={t('كتاب التعليمات')} icon={<BookOpen className={icon} />} onClick={() => { close(); setShowHelp(true); }} />
-                <MenuItem label={t('التخزين')} icon={<HardDrive className={icon} />} onClick={() => { close(); setShowStorage(true); }} />
+                <MenuItem label={t('النسخ الاحتياطية')} icon={<HardDrive className={icon} />} hint={needBackup ? '!' : undefined} onClick={() => { close(); setShowStorage(true); }} />
               </>
             )}
           </Dropdown>
+            {needBackup && (
+              <span title={t('لم تنزّل نسخة احتياطية مؤخراً')} data-testid="backup-dot" className="pointer-events-none absolute -end-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-rose-600 text-[10px] font-bold text-white">
+                !
+              </span>
+            )}
+          </span>
         </div>
       </div>
 
@@ -138,14 +143,6 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
         <span>{t('خط جديد')}</span>
       </Button>
       <ImportFontButton onImport={onImportProject} large />
-
-      {hasProjects && needBackup && (
-        <div role="status" className="flex flex-wrap items-center gap-2 rounded-2xl border border-ink/20 bg-sand/35 p-3 text-xs leading-6">
-          <span className="min-w-0 flex-1">{t('مشاريعك محفوظة داخل المتصفح فقط. نزّل نسخة احتياطية حتى لا تضيع لو مُسحت بيانات الموقع.')}</span>
-          <Button variant="secondary" onClick={() => { downloadBackup(projects); setBackedUp(true); }}>{t('تنزيل نسخة')}</Button>
-          <Button variant="quiet" onClick={() => setRemindHidden(true)}>{t('لاحقًا')}</Button>
-        </div>
-      )}
 
       {hasProjects && (
         <>
@@ -161,6 +158,11 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
           </div>
         </>
       )}
+
+      <Button variant="quiet" className="mt-4 justify-center self-center" onClick={() => setShowStorage(true)}>
+        <HardDrive className={icon} />
+        <span>{t('النسخ الاحتياطية')}</span>
+      </Button>
 
       {showHelp && <HelpBook onClose={() => setShowHelp(false)} />}
       {showStorage && <StorageModal projects={projects} onRestore={restore} onClose={() => setShowStorage(false)} />}

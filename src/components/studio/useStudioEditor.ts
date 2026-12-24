@@ -964,24 +964,8 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
   const hasMeasure = () => measureRef.current !== null;
   const clearMeasure = () => setMeasure(null);
 
-  /** المسارات التي فيها تحديد (لحفظها وصلة). */
+  /** المسارات التي فيها تحديد. */
   const selectedContours = (): Contour[] => contoursWithNodes(work.current.contours, liveSelection());
-
-  /** يدرج وصلة (مراكزها عند الأصل) في وسط المحرف ويحددها لتحريكها. */
-  const insertConnector = (incoming: Contour[]) => {
-    if (incoming.length === 0) return;
-    const m = metricsRef.current;
-    const at = { x: Math.round(work.current.advanceWidth / 2), y: Math.round(m.xHeight / 2) };
-    const placed = cloneContours(translateAll(incoming, at.x, at.y));
-    const b = boundsOf(placed);
-    const r = coordRange(m);
-    if (b && (b.xMin < r.xMin || b.xMax > r.xMax || b.yMin < r.yMin || b.yMax > r.yMax)) return flash(MSG.outOfRange);
-    const next = [...work.current.contours, ...placed];
-    if (next.length > LIMITS.maxContours) return flash(MSG.maxContours);
-    if (countNodes(next) > LIMITS.maxNodes) return flash(MSG.maxNodes);
-    commit({ contours: fixDirections(next) });
-    setSelection(allNodeIds(placed));
-  };
 
   const deleteSelection = () => {
     const sel = liveSelection();
@@ -1474,8 +1458,6 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     cut,
     paste,
     importContours,
-    insertConnector,
-    selectedContours,
     measure,
     shapeDraft,
     clearMeasure,

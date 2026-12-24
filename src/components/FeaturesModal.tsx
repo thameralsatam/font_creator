@@ -118,14 +118,6 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
 
         {tab === 'overview' && (
           <div className="space-y-3 text-sm leading-7">
-            <p className="text-ink-soft">
-              {tx('سمِّ الشكل بلاحقة تدل عليه وتعمل الميزة وحدها: {a} للبداية، {b} للوسط، {c} للنهاية، {d} للترابط. أضف الأشكال من المجموعات الجاهزة أو من تبويب الناقص.', {
-                a: <span dir="ltr" className="font-mono">beh.init</span>,
-                b: <span dir="ltr" className="font-mono">beh.medi</span>,
-                c: <span dir="ltr" className="font-mono">beh.fina</span>,
-                d: <span dir="ltr" className="font-mono">lam_alef</span>,
-              })}
-            </p>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               {FEATURE_ORDER.map((t) => (
                 <button
@@ -244,22 +236,6 @@ const CodePane: React.FC<{ project: FontProject; auto: string; onSave: (t: strin
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-ink/10 bg-sand/25 p-3 text-xs leading-relaxed text-ink-soft">
-        <p className="font-heading text-ink">{t('كيف تعمل القواعد؟')}</p>
-        <p className="mt-1">
-          {t('التطبيق يكتب القواعد تلقائياً من أسماء المحارف (الأول)، وأنت تضيف قواعدك أو تعدّلها (الثاني). الاثنان يُدمجان عند التصدير. وإن كتبت قاعدة لنفس الميزة والمصدر فقاعدتك تحلّ محل التلقائية.')}
-        </p>
-        <p className="mt-1">
-          {tx('المدعوم: {a} للاستبدال، و{b} للدمج، داخل {c}. قواعد المواضع (GPOS) غير مدعومة بعد.', {
-            // i18n-keep
-            a: <span dir="ltr" className="font-mono">sub أ by ب;</span>,
-            // i18n-keep
-            b: <span dir="ltr" className="font-mono">sub أ ب by ج;</span>,
-            c: <span dir="ltr" className="font-mono">feature xxxx {'{ ... }'} xxxx;</span>,
-          })}
-        </p>
-      </div>
-
       <div className="rounded-2xl border border-ink/15">
         <div className="flex items-center gap-2 p-2.5">
           <button

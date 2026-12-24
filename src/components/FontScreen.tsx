@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CheckSquare, Copy, Download, Eraser, GitFork, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, Type, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckSquare, Copy, Download, Eraser, GitFork, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { isRtl, t, tx } from '../i18n';
-import { type Contour, type FontProject, type Glyph, type GlyphForm, type NewGlyphData } from '../types/font';
+import { type Contour, type FontMetrics, type FontProject, type Glyph, type GlyphForm, type NewGlyphData } from '../types/font';
 import { LIMITS, countNodes, fixDirections } from '../utils/pathEdit';
 import { downloadBlob, downloadTextFile } from '../utils/download';
 import { zipStore } from '../utils/zip';
@@ -12,9 +12,9 @@ import { glyphToSvg, svgToGlyph } from '../utils/svgGlyph';
 import { type GlyphMeta, isReady } from '../utils/glyphLogic';
 import { type SectionId, type Slot, buildSections } from '../utils/slots';
 import { FORM_LABEL } from '../utils/labels';
-import { FontPreview } from './FontTestPanel';
-import { type KitchenSection } from './KitchenPage';
-import { KerningModal } from './KerningModal';
+import { SpacingView } from './SpacingView';
+import { FontSettingsView } from './FontSettingsView';
+import { type InfoPatch } from './FontInfoModal';
 import { GlyphAddModal } from './GlyphAddModal';
 import { GlyphThumb } from './GlyphThumb';
 import { CopyGlyphsModal } from './CopyGlyphsModal';
@@ -32,7 +32,9 @@ interface FontScreenProps {
   project: FontProject;
   onBackToProjects: () => void;
   onEnterStudio: (glyphId?: string) => void;
-  onOpenKitchen: (section: KitchenSection) => void;
+  onSaveMetrics: (updates: { metrics: FontMetrics }) => void;
+  onUpdateInfo: (patch: InfoPatch) => void;
+  onUpdateGlyph: (glyphId: string, updater: (g: Glyph) => Glyph) => void;
   onOpenExport: () => void;
   onAddNewGlyph: (glyphData: NewGlyphData) => void;
   /** ينشئ محرف خانة فارغة ويفتحه في المحرر. */
@@ -67,7 +69,11 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'others', label: t('أخرى') },
 ];
 
+type View = 'glyphs' | 'spacing' | 'font';
+
 interface Place {
+  view: View;
+  text: string;
   tab: Tab;
   picked: string | null;
   form: GlyphForm;
@@ -85,7 +91,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
   const glyphs = useMemo(() => resolveAll(project), [project.glyphs]);
   const { sections, others } = useMemo(() => buildSections(glyphs), [glyphs]);
 
-  const [place, setPlace] = useState<Place>(() => places.get(project.id) ?? { tab: 'arabic', picked: null, form: 'isolated' });
+  const [place, setPlace] = useState<Place>(() => places.get(project.id) ?? { view: 'glyphs', text: 'باب دار', tab: 'arabic', picked: null, form: 'isolated' }); // i18n-keep
   const go = (patch: Partial<Place>) =>
     setPlace((p) => {
       const next = { ...p, ...patch };
@@ -94,8 +100,6 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
     });
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
-  const [showKerning, setShowKerning] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showPreset, setShowPreset] = useState(false);
@@ -269,24 +273,30 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
   const editing = glyphs.find((g) => g.id === editingId) ?? null;
   const deleting = glyphs.find((g) => g.id === deletingId) ?? null;
 
-  const navItem = (label: string, active: boolean, onClick: () => void) => (
+  const navItem = (view: View, label: string) => (
     <button
       type="button"
-      onClick={onClick}
-      aria-current={active ? 'page' : undefined}
-      className={`min-h-12 flex-1 border-t-[3px] text-sm ${active ? 'border-ink text-ink' : 'border-transparent text-ink-soft'}`}
+      onClick={() => {
+        go({ view });
+        window.scrollTo({ top: 0 });
+      }}
+      aria-current={place.view === view ? 'page' : undefined}
+      className={`min-h-14 flex-1 border-t-[3px] text-sm sm:min-h-10 sm:flex-none sm:rounded-xl sm:border-0 sm:px-6 ${
+        place.view === view ? 'border-ink text-ink sm:bg-ink sm:text-paper' : 'border-transparent text-ink-soft'
+      }`}
     >
       {label}
     </button>
   );
 
   return (
-    <div className="flex min-h-[calc(100dvh-1.5rem)] flex-col gap-3">
+    <div className="flex flex-col gap-4 pb-16 sm:pb-0">
       <header className="flex items-center gap-2">
         <Button variant="quiet" icon title={t('الرجوع إلى قائمة المشاريع')} onClick={onBackToProjects}>
           <BackIcon className={icon} />
         </Button>
         <h1 className="min-w-0 flex-1 truncate text-lg" title={project.name}>{project.name}</h1>
+        {place.view === 'glyphs' && (
         <Dropdown label={t('المزيد')} iconOnly framed icon={<MoreHorizontal className={icon} />} placement="bottom" width={230}>
           {(close) => {
             const run = (fn: () => void) => () => {
@@ -295,8 +305,6 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
             };
             return (
               <>
-                <MenuItem label={t('تجربة الخط')} icon={<Type className={icon} />} onClick={run(() => setShowPreview(true))} />
-                <MenuDivider />
                 <MenuItem label={t('محرف مخصص')} icon={<Plus className={icon} />} onClick={run(() => setShowAdd(true))} />
                 <MenuItem label={t('مجموعات جاهزة')} icon={<Layers className={icon} />} onClick={run(() => setShowPreset(true))} />
                 <MenuItem label={t('تحديد عدة محارف')} icon={<CheckSquare className={icon} />} onClick={run(() => setSelecting(true))} />
@@ -310,12 +318,36 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
             );
           }}
         </Dropdown>
+        )}
         <Button variant="primary" onClick={onOpenExport}>
           <Download className={icon} />
           <span>{t('تصدير الخط')}</span>
         </Button>
       </header>
 
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-ink/10 bg-surface sm:static sm:gap-1 sm:self-center sm:rounded-2xl sm:border-0 sm:p-1">
+        {navItem('glyphs', t('الحروف'))}
+        {navItem('spacing', t('المسافات'))}
+        {navItem('font', t('الخط'))}
+      </nav>
+
+      {place.view === 'spacing' && (
+        <SpacingView project={project} text={place.text} onText={(text) => go({ text })} onKerning={(kerning) => props.onUpdateProject({ kerning })} onUpdateGlyph={props.onUpdateGlyph} />
+      )}
+      {place.view === 'font' && (
+        <FontSettingsView
+          project={project}
+          onUpdateProject={props.onUpdateProject}
+          onSaveMetrics={props.onSaveMetrics}
+          onUpdateInfo={props.onUpdateInfo}
+          onAddGlyphs={props.onAddPreset}
+          onOpenGlyph={(id) => onEnterStudio(id)}
+          onExport={onOpenExport}
+        />
+      )}
+
+      {place.view === 'glyphs' && (
+        <>
       <div className="flex flex-wrap items-center gap-2">
         <div role="tablist" className="flex min-w-0 flex-1 gap-1 sm:flex-none">
           {TABS.filter((x) => x.id !== 'others' || others.length > 0).map((x) => (
@@ -354,7 +386,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
       <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
           {list.length === 0 && <p className="py-10 text-center text-sm text-ink-soft">{t('لا محارف مطابقة.')}</p>}
-          <div className="grid grid-cols-5 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))]">
+          <div className="grid grid-cols-5 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] sm:gap-3">
             {shown.map((s) => {
               const on = selecting ? !!s.glyph && picked.has(s.glyph.id) : !!current && slotKey(current) === slotKey(s);
               return (
@@ -366,12 +398,12 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
                   aria-pressed={on}
                   disabled={selecting && !s.glyph}
                   onClick={() => press(s)}
-                  className={`flex aspect-[4/5] flex-col items-center justify-center overflow-hidden rounded-xl border ${on ? 'border-2 border-ink bg-sand/70' : drawn(s.glyph) ? 'border-ink/20 bg-surface' : 'border-ink/15'} disabled:opacity-40`}
+                  className={`flex aspect-square flex-col items-center justify-center overflow-hidden rounded-2xl transition-colors ${on ? 'bg-sand ring-2 ring-ink' : drawn(s.glyph) ? 'bg-surface shadow-sm' : 'bg-ink/[0.04] hover:bg-ink/[0.08]'} disabled:opacity-40`}
                 >
                   {drawn(s.glyph) ? (
                     <GlyphThumb glyph={s.glyph!} metrics={metrics} showGrid={false} className="h-full w-full p-1" />
                   ) : (
-                    <span className="font-heading text-2xl text-ink/45">{s.data.char || '·'}</span>
+                    <span className="font-heading text-xl text-ink/45">{s.data.char || '·'}</span>
                   )}
                 </button>
               );
@@ -385,7 +417,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
         </div>
 
         {current && part && !selecting && (
-          <aside data-testid="slot-panel" className="sticky bottom-14 z-20 flex flex-col gap-2 rounded-2xl border border-ink/20 bg-paper-deep p-2.5 shadow-lg lg:top-3 lg:bottom-auto lg:w-72 lg:shrink-0">
+          <aside data-testid="slot-panel" className="sticky bottom-16 z-20 flex flex-col gap-2 rounded-2xl border border-ink/20 bg-paper-deep p-2.5 shadow-lg sm:bottom-3 lg:top-3 lg:bottom-auto lg:w-72 lg:shrink-0">
             <div className="flex items-center gap-2">
               <span className="font-heading text-3xl lg:text-6xl">{current.data.char}</span>
               <span dir="ltr" className="min-w-0 flex-1 truncate text-end font-mono text-xs text-ink-soft">{glyph?.name ?? part.data.name}</span>
@@ -441,8 +473,11 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
         )}
       </div>
 
+        </>
+      )}
+
       {selecting && (
-        <div className="capsule sticky bottom-14 z-30 flex flex-wrap items-center gap-1.5 p-2 shadow-xl">
+        <div className="capsule sticky bottom-16 z-30 flex flex-wrap items-center gap-1.5 p-2 shadow-xl">
           <span className="px-2 text-sm">
             {tx('{n} محدد', { n: <span className="font-mono">{picked.size}</span> })}
           </span>
@@ -470,18 +505,6 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
         </div>
       )}
 
-      <nav className="sticky bottom-0 z-30 -mx-2.5 mt-auto flex border-t border-ink/20 bg-surface sm:mx-0 sm:rounded-2xl sm:border">
-        {navItem(t('الحروف'), true, () => window.scrollTo({ top: 0 }))}
-        {navItem(t('المسافات'), false, () => setShowKerning(true))}
-        {navItem(t('الخط'), false, () => props.onOpenKitchen('features'))}
-      </nav>
-
-      {showKerning && <KerningModal project={project} onSave={(kerning) => props.onUpdateProject({ kerning })} onClose={() => setShowKerning(false)} />}
-      {showPreview && (
-        <Modal title={t('تجربة الخط')} onClose={() => setShowPreview(false)}>
-          <FontPreview project={project} auto />
-        </Modal>
-      )}
       {showHelp && <HelpBook onClose={() => setShowHelp(false)} />}
 
       {showCopy && (

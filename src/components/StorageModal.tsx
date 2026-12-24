@@ -53,7 +53,7 @@ export const StorageModal: React.FC<{ projects: FontProject[]; onRestore: (list:
 
   return (
     <Modal
-      title={t('التخزين')}
+      title={t('النسخ الاحتياطية')}
       subtitle={t('أين تُحفظ مشاريعك وكم تستهلك')}
       icon={<HardDrive className="h-4 w-4 stroke-[1.5]" />}
       size="sm"
