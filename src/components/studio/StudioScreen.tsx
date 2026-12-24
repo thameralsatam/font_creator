@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { VirtualGrid } from './VirtualGrid';
 import {
-  BoxSelect,
   Circle,
   ArrowDown,
   ArrowLeft,
@@ -27,10 +26,12 @@ import {
   Minimize2,
   Maximize,
   MousePointer2,
-  Move,
+  Pencil,
+  Spline,
+  Eye,
+  Type,
   PenTool,
   Redo2,
-  Ruler as RulerIcon,
   RotateCcw,
   RotateCw,
   Shapes,
@@ -45,7 +46,7 @@ import { type AnchorPoint, type Guide, type FontMetrics, type FontProject, type 
 import { uid } from '../../utils/fontLogic';
 import { ANCHOR_LABEL } from '../../utils/labels';
 import { DrawingAids, findGlyph, type Neighbors, type Trace } from './DrawingAids';
-import { boundsOf, GRID_CHAIN } from '../../utils/pathEdit';
+import { boundsOf, GRID_SIZES } from '../../utils/pathEdit';
 import { defaultAnchorPos, type InkBox } from '../../utils/anchorDefaults';
 import { downloadTextFile } from '../../utils/download';
 import { glyphToSvg, svgToGlyph } from '../../utils/svgGlyph';
@@ -85,12 +86,8 @@ const icon = 'h-4 w-4 stroke-[1.5]';
 
 const TOOLS: Array<{ id: ToolId; label: string; key: string; Icon: typeof PenTool }> = [
   { id: 'select', label: t('تحديد'), key: 'V', Icon: MousePointer2 },
-  { id: 'move', label: t('تحريك'), key: 'M', Icon: Move },
   { id: 'pen', label: t('قلم'), key: 'P', Icon: PenTool },
-  { id: 'hand', label: t('اللوحة'), key: 'H', Icon: Hand },
-  { id: 'ruler', label: t('مسطرة'), key: 'R', Icon: RulerIcon },
-  { id: 'rect', label: t('مستطيل'), key: 'U', Icon: Square },
-  { id: 'ellipse', label: t('بيضوي'), key: 'U', Icon: Circle },
+  { id: 'hand', label: t('اليد'), key: 'H', Icon: Hand },
 ];
 
 /** حقل رقمي: يُطبَّق عند Enter أو مغادرة الحقل، وإن كانت القيمة غير صالحة يرجع القديم. */
@@ -126,9 +123,9 @@ const NumberRow: React.FC<FieldProps> = ({ label, ...rest }) => (
 
 /** خانة ظاهرة دائماً بجانب اللوحة. */
 const Field: React.FC<FieldProps> = ({ label, ...rest }) => (
-  <label className="flex min-w-0 flex-col gap-0.5 text-center text-xs text-ink-soft">
-    <span>{label}</span>
-    <NumberInput {...rest} className="h-10 w-full text-ink" />
+  <label className="flex min-w-0 items-center gap-1 text-xs text-ink-soft lg:flex-col lg:gap-0.5">
+    <span className="shrink-0">{label}</span>
+    <NumberInput {...rest} className="h-9 w-full min-w-0 text-ink" />
   </label>
 );
 
@@ -210,7 +207,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   onBack,
 }) => {
   const { metrics } = project;
-  const [nudgeStep, setNudgeStep] = useState(10);
+  // خطوة الأسهم عند إيقاف الشبكة
+  const nudgeStep = 10;
   const [showList, setShowList] = useState(() => {
     try {
       return localStorage.getItem('font-studio:side-list') !== '0';
@@ -274,6 +272,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
     guides: true,
   });
   const toggle = (key: keyof ViewOptions) => setOptions((o) => ({ ...o, [key]: !o[key] }));
+  const [showPreview, setShowPreview] = useState(false);
   const setGuides = (fn: (all: Guide[]) => Guide[]) => onUpdateGlyph((g) => ({ ...g, guides: fn(g.guides ?? []) }));
   const addGuide = (axis: 'h' | 'v', pos: number) => {
     if ((glyph.guides ?? []).length >= MAX_GUIDES) return editor.notify(t('الحد الأقصى {n} خطاً للمحرف الواحد.', { n: MAX_GUIDES }));
@@ -305,6 +304,11 @@ const StudioInner: React.FC<StudioScreenProps> = ({
     lockedOf: (components) => (components?.length ? resolveGlyph(project, { ...glyph, contours: [], components }).contours : []),
   });
 
+  const toggleGrid = () => {
+    editor.setSnapGrid(!options.grid);
+    toggle('grid');
+  };
+
   const onSvgFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -330,11 +334,11 @@ const StudioInner: React.FC<StudioScreenProps> = ({
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-paper">
-      <header className="flex shrink-0 flex-wrap items-center gap-1 border-b border-ink/10 bg-surface px-2 py-1.5">
+      <header className="flex shrink-0 items-center gap-1 border-b border-ink/10 bg-surface px-2 py-1.5">
         <Button variant="quiet" icon title={t('الرجوع إلى المشروع')} onClick={onBack}>
           <BackIcon className={icon} />
         </Button>
-        <div className="flex min-w-0 flex-1 items-center justify-center lg:flex-none">
+        <div className="flex min-w-0 items-center">
           <Button variant="quiet" icon title={t('الحرف السابق')} disabled={glyphIndex <= 0} onClick={() => onSelectGlyph(ordered[glyphIndex - 1].id)}>
             <PrevIcon className={icon} />
           </Button>
@@ -365,8 +369,57 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             <NextIcon className={icon} />
           </Button>
         </div>
-        <div className="order-last flex w-full items-center justify-around lg:order-none lg:ms-4 lg:w-auto lg:justify-start lg:gap-1">
-          <Dropdown label={t('تحرير')} labelOnMobile width={300} placement="bottom">
+        <div className="ms-auto flex items-center">
+          <ComponentsMenu project={project} glyph={glyph} setComponents={editor.setComponents} />
+          <Button variant="quiet" icon title={t('تراجع (Ctrl+Z)')} disabled={!editor.canUndo} onClick={editor.undo}>
+            <Undo2 className={icon} />
+          </Button>
+          <Button variant="quiet" icon title={t('إعادة (Ctrl+Shift+Z)')} disabled={!editor.canRedo} onClick={editor.redo}>
+            <Redo2 className={icon} />
+          </Button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <aside className={`hidden w-52 shrink-0 flex-col overflow-hidden border-e border-ink/10 ${showList ? 'lg:flex' : ''}`}>
+          <VirtualGrid items={ordered} columns={2} rowHeight={80} focusIndex={glyphIndex} className="min-h-0 flex-1 p-2">
+            {(g) => (
+              <button
+                key={g.id}
+                type="button"
+                title={g.name}
+                onClick={() => onSelectGlyph(g.id)}
+                className={`flex flex-col items-center gap-0.5 rounded-xl p-1 transition-colors ${
+                  g.id === glyph.id ? 'bg-sand ring-2 ring-ink' : 'bg-surface hover:bg-sand/30'
+                }`}
+              >
+                <GlyphThumb glyph={g} metrics={metrics} showGrid={false} className="h-14 w-full" />
+                <span dir="ltr" className="w-full truncate text-center font-mono text-[10px] text-ink-soft">{g.name}</span>
+              </button>
+            )}
+          </VirtualGrid>
+        </aside>
+
+        <nav
+          className="order-3 flex shrink-0 items-center justify-between border-t border-ink/10 bg-surface px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 lg:order-none lg:flex-col lg:justify-start lg:gap-1 lg:border-e lg:border-t-0 lg:p-1.5"
+          aria-label={t('الأدوات')}
+        >
+          {TOOLS.map(({ id, label, key, Icon }) => (
+            <Button key={id} variant="quiet" className="btn-cap" active={editor.tool === id} title={`${label} (${key})`} onClick={() => editor.setTool(id)}>
+              <Icon className={icon} />
+              <span>{label}</span>
+            </Button>
+          ))}
+          <Dropdown label={t('أشكال')} caption icon={editor.tool === 'ellipse' ? <Circle className={icon} /> : <Square className={icon} />} active={editor.tool === 'rect' || editor.tool === 'ellipse'} width={200} placement="top">
+            {(close) => (
+              <>
+                <MenuItem label={t('مستطيل')} icon={<Square className={icon} />} hint="U" active={editor.tool === 'rect'} onClick={() => { editor.setTool('rect'); close(); }} />
+                <MenuItem label={t('بيضوي')} icon={<Circle className={icon} />} hint="U" active={editor.tool === 'ellipse'} onClick={() => { editor.setTool('ellipse'); close(); }} />
+              </>
+            )}
+          </Dropdown>
+          <span className="h-8 w-px shrink-0 bg-ink/15 lg:my-1 lg:h-px lg:w-8" aria-hidden />
+          <Dropdown label={t('تحرير')} caption icon={<Pencil className={icon} />} width={300} placement="top">
           {(close) => {
             const go = (fn: () => void) => () => {
               fn();
@@ -380,6 +433,9 @@ const StudioInner: React.FC<StudioScreenProps> = ({
                 <MenuItem label={t('تكرار')} hint="Ctrl+D" disabled={!hasDrawing} onClick={go(editor.duplicate)} />
                 <MenuItem label={t('حذف المحدد')} hint="Delete" disabled={!hasSelection} onClick={go(editor.deleteSelection)} />
                 <MenuDivider />
+                {SELECT_MODES.map((m) => (
+                  <MenuItem key={m.id} label={m.label} active={editor.selectMode === m.id} onClick={() => { editor.setSelectMode(m.id); editor.setTool('select'); close(); }} />
+                ))}
                 <MenuItem label={t('تحديد الكل')} hint="Ctrl+A" disabled={!hasDrawing} onClick={go(editor.selectAll)} />
                 <MenuDivider />
           {(() => {
@@ -422,7 +478,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             );
           }}
           </Dropdown>
-          <Dropdown label={t('المسار')} labelOnMobile width={310} placement="bottom">
+          <Dropdown label={t('مسار')} caption icon={<Spline className={icon} />} width={310} placement="top">
           {(close) => {
             const go = (fn: () => void) => () => {
               fn();
@@ -447,11 +503,14 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             );
           }}
           </Dropdown>
-          <Dropdown label={t('عرض')} labelOnMobile width={300} placement="bottom">
+          <Dropdown label={t('عرض')} caption icon={<Eye className={icon} />} width={300} placement="top">
           {() => (
             <>
               <MenuLabel>{t('إظهار')}</MenuLabel>
-              <MenuItem label={t('الشبكة')} active={options.grid} onClick={() => toggle('grid')} />
+              <MenuItem label={t('مسطرة القياس')} hint="R" active={editor.tool === 'ruler'} onClick={() => editor.setTool(editor.tool === 'ruler' ? 'select' : 'ruler')} />
+              <div className="lg:hidden">
+                <MenuItem label={t('معاينة الحرف بين جيرانه')} active={showPreview} onClick={() => setShowPreview((v) => !v)} />
+              </div>
               <MenuItem label={t('خطوط المقاييس')} active={options.metrics} onClick={() => toggle('metrics')} />
               <MenuItem label={t('النقاط والمقابض')} active={options.nodes} onClick={() => toggle('nodes')} />
               <MenuItem label={t('نقاط الارتكاز')} active={options.anchors} onClick={() => toggle('anchors')} />
@@ -462,18 +521,15 @@ const StudioInner: React.FC<StudioScreenProps> = ({
               </div>
               <MenuItem label={t('مساعدات الرسم: جيران وصورة تتبع')} active={aidsOpen} onClick={() => setAidsOpen((v) => !v)} />
               <MenuDivider />
-              <MenuLabel>{t('الشبكة والالتصاق')}</MenuLabel>
-              <div className="flex flex-wrap gap-1 px-2 pb-1">
-                {GRID_CHAIN.map((g) => (
-                  <Button key={g} variant="quiet" active={editor.settings.gridStep === g} onClick={() => editor.setGridStep(g)}>
+              <MenuLabel>{t('الشبكة')}</MenuLabel>
+              <MenuItem label={t('تفعيل الشبكة')} active={options.grid} onClick={toggleGrid} />
+              <div className="flex gap-1 px-2 pb-1">
+                {GRID_SIZES.map((g) => (
+                  <Button key={g} variant="quiet" className="flex-1" disabled={!options.grid} active={options.grid && editor.settings.gridStep === g} onClick={() => editor.setGridStep(g)}>
                     <span className="font-mono">{g}</span>
                   </Button>
                 ))}
               </div>
-              <NumberRow label={t('حجم الشبكة (حر)')} value={editor.settings.gridStep} onCommit={(n) => editor.setGridStep(clampInt(n, 1, 500))} />
-              <NumberRow label={t('خطوة التحريك الحرة')} value={nudgeStep} onCommit={(n) => setNudgeStep(clampInt(n, 1, 500))} />
-              <MenuItem label={t('الالتصاق بالشبكة')} active={editor.settings.snapGrid} onClick={() => editor.setSnapGrid(!editor.settings.snapGrid)} />
-              <MenuItem label={t('الالتصاق بالنقاط والمقاييس')} active={editor.settings.snapPoints} onClick={() => editor.setSnapPoints(!editor.settings.snapPoints)} />
               <MenuDivider />
               <MenuLabel>{t('خطوط الدليل ({n})', { n: (glyph.guides ?? []).length })}</MenuLabel>
               {(glyph.guides ?? []).map((g) => (
@@ -502,7 +558,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </>
           )}
           </Dropdown>
-          <Dropdown label={t('الحرف')} labelOnMobile width={310} placement="bottom">
+          <Dropdown label={t('حرف')} caption icon={<Type className={icon} />} width={310} placement="top">
           {(close) => (
             <>
               <MenuLabel>{t('العرض والعارضان (بوحدات الخط)')}</MenuLabel>
@@ -552,68 +608,6 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </>
           )}
           </Dropdown>
-          <ComponentsMenu project={project} glyph={glyph} setComponents={editor.setComponents} />
-        </div>
-        <div className="flex items-center lg:ms-auto">
-          <Button variant="quiet" icon title={t('تراجع (Ctrl+Z)')} disabled={!editor.canUndo} onClick={editor.undo}>
-            <Undo2 className={icon} />
-          </Button>
-          <Button variant="quiet" icon title={t('إعادة (Ctrl+Shift+Z)')} disabled={!editor.canRedo} onClick={editor.redo}>
-            <Redo2 className={icon} />
-          </Button>
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside className={`hidden w-52 shrink-0 flex-col overflow-hidden border-e border-ink/10 ${showList ? 'lg:flex' : ''}`}>
-          <VirtualGrid items={ordered} columns={2} rowHeight={80} focusIndex={glyphIndex} className="min-h-0 flex-1 p-2">
-            {(g) => (
-              <button
-                key={g.id}
-                type="button"
-                title={g.name}
-                onClick={() => onSelectGlyph(g.id)}
-                className={`flex flex-col items-center gap-0.5 rounded-xl p-1 transition-colors ${
-                  g.id === glyph.id ? 'bg-sand ring-2 ring-ink' : 'bg-surface hover:bg-sand/30'
-                }`}
-              >
-                <GlyphThumb glyph={g} metrics={metrics} showGrid={false} className="h-14 w-full" />
-                <span dir="ltr" className="w-full truncate text-center font-mono text-[10px] text-ink-soft">{g.name}</span>
-              </button>
-            )}
-          </VirtualGrid>
-        </aside>
-
-        <nav
-          className="order-3 flex shrink-0 items-center justify-around border-t border-ink/10 bg-surface px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 lg:order-none lg:flex-col lg:justify-start lg:gap-1 lg:border-e lg:border-t-0 lg:p-1.5"
-          aria-label={t('الأدوات')}
-        >
-          {TOOLS.map(({ id, label, key, Icon }) => (
-            <Button key={id} variant="quiet" icon active={editor.tool === id} title={`${label} (${key})`} onClick={() => editor.setTool(id)}>
-              <Icon className={icon} />
-            </Button>
-          ))}
-          <Dropdown label={t('طريقة التحديد')} iconOnly placement="bottom" width={270} icon={<BoxSelect className={icon} />}>
-            {(close) => (
-              <>
-                <MenuLabel>{t('طريقة التحديد')}</MenuLabel>
-                {SELECT_MODES.map((m) => (
-                  <MenuItem
-                    key={m.id}
-                    label={m.label}
-                    hint={m.hint}
-                   
-                    active={editor.selectMode === m.id}
-                    onClick={() => {
-                      editor.setSelectMode(m.id);
-                      editor.setTool('select');
-                      close();
-                    }}
-                  />
-                ))}
-              </>
-            )}
-          </Dropdown>
         </nav>
 
         <main className="relative order-1 min-h-0 min-w-0 flex-1 overflow-hidden bg-canvas lg:order-none">
@@ -640,9 +634,10 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </Button>
           )}
           <div dir="ltr" className="absolute bottom-2 left-2 z-10 flex items-center rounded-xl bg-surface/90 shadow-sm">
-            <Button variant="quiet" icon title={t('تصغير')} onClick={viewport.zoomOut}>
+            <Button variant="quiet" icon className="hidden lg:inline-flex" title={t('تصغير')} onClick={viewport.zoomOut}>
               <ZoomOut className={icon} />
             </Button>
+            <div className="hidden lg:block">
             <Dropdown label={`${viewport.percent}%`} labelOnMobile width={180} placement="top">
               {(close) => (
                 <>
@@ -661,23 +656,16 @@ const StudioInner: React.FC<StudioScreenProps> = ({
                 </>
               )}
             </Dropdown>
-            <Button variant="quiet" icon title={t('تكبير')} onClick={viewport.zoomIn}>
+            </div>
+            <Button variant="quiet" icon className="hidden lg:inline-flex" title={t('تكبير')} onClick={viewport.zoomIn}>
               <ZoomIn className={icon} />
             </Button>
             <Button variant="quiet" icon title={t('ملاءمة المحرف للشاشة')} onClick={viewport.fit}>
               <Maximize className={icon} />
             </Button>
           </div>
-          {editor.notice && (
-            <div role="status" className="glass-panel pointer-events-none absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-xl px-4 py-2 text-xs">
-              {editor.notice}
-            </div>
-          )}
-        </main>
-
-        <aside className="order-2 flex shrink-0 flex-col gap-1.5 border-t border-ink/10 bg-paper px-2 py-1.5 lg:order-none lg:w-60 lg:gap-4 lg:overflow-y-auto lg:border-s lg:border-t-0 lg:p-3">
           {hasSelection && (
-            <div data-testid="selection-bar" className="flex items-center justify-between gap-1 rounded-xl bg-paper-deep px-1 lg:flex-wrap lg:justify-center lg:py-1">
+            <div data-testid="selection-bar" className="absolute inset-x-2 top-2 z-10 mx-auto flex w-fit items-center gap-1 rounded-xl bg-paper-deep px-1 shadow-md">
               <div dir="ltr" className="flex">
                 {(
                   [
@@ -721,12 +709,22 @@ const StudioInner: React.FC<StudioScreenProps> = ({
               </Button>
             </div>
           )}
-          <div className="grid grid-cols-3 gap-2 lg:grid-cols-1">
-            <Field label={t('فراغ اليمين')} value={rsb} onCommit={editor.changeRsb} />
+          {editor.notice && (
+            <div role="status" className="glass-panel pointer-events-none absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-xl px-4 py-2 text-xs">
+              {editor.notice}
+            </div>
+          )}
+        </main>
+
+        <aside className="order-2 flex shrink-0 flex-col gap-1.5 border-t border-ink/10 bg-paper px-2 py-1.5 lg:order-none lg:w-60 lg:gap-4 lg:overflow-y-auto lg:border-s lg:border-t-0 lg:p-3">
+          <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-1 lg:gap-2">
+            <Field label={t('يمين')} value={rsb} onCommit={editor.changeRsb} />
             <Field label={t('العرض')} value={glyph.advanceWidth} onCommit={editor.setAdvance} />
-            <Field label={t('فراغ اليسار')} value={lsb} onCommit={editor.changeLsb} />
+            <Field label={t('يسار')} value={lsb} onCommit={editor.changeLsb} />
           </div>
+          <div className={showPreview ? '' : 'hidden lg:block'}>
           <GlyphPreview project={project} glyphs={viewGlyphs} glyph={viewGlyphs.find((g) => g.id === glyph.id) ?? glyph} />
+          </div>
         </aside>
       </div>
 

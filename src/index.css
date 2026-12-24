@@ -124,6 +124,17 @@
     padding: 0;
   }
 
+  /* زر بأيقونة واسم صغير تحتها (شريط المحرر) */
+  .btn.btn-cap {
+    flex-direction: column;
+    gap: 0.15rem;
+    height: 3rem;
+    min-width: 2.4rem;
+    padding: 0 0.15rem;
+    font-size: 0.65rem;
+    line-height: 1;
+  }
+
   .btn-primary {
     background-color: var(--color-ink);
     color: var(--color-paper);

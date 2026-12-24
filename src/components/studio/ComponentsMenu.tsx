@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Link2Off, Trash2 } from 'lucide-react';
+import { Layers, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Link2Off, Trash2 } from 'lucide-react';
 import { t } from '../../i18n';
 import type { FontProject, Glyph, GlyphComponent } from '../../types/font';
 import { addComponent, detachComponents, detachOne, moveComponent, wouldCycle } from '../../utils/composites';
@@ -100,7 +100,7 @@ export const ComponentsMenu: React.FC<{ project: FontProject; glyph: Glyph; setC
   };
 
   return (
-    <Dropdown label={t('المكوّنات')} labelOnMobile placement="bottom" width={340}>
+    <Dropdown label={t('المكوّنات')} iconOnly icon={<Layers className={icon} />} placement="bottom" width={340}>
       {() => (
         <div data-testid="components-menu">
           <MenuLabel>{t('مكوّنات هذا المحرف ({n})', { n: comps.length })}</MenuLabel>

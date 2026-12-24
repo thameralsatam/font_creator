@@ -247,3 +247,23 @@ test('المحرر: التنقل بالسابق والتالي، والتراج�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('الشبكة صارمة: الرسم ثم سحب الشكل من داخله يُبقي كل النقاط على التقاطعات', async () => {
+  const { page, context, errors } = await freshPage();
+  await createProject(page);
+  await openGlyph(page, 'beh');
+  await drawPolygon(page, [[0.4, 0.4], [0.6, 0.4], [0.5, 0.6]]);
+  await page.getByRole('button', { name: /^تحديد/ }).click();
+  const box = (await page.getByLabel(/^لوحة رسم المحرف/).boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.46);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.5 + 137, box.y + box.height * 0.46 + 73, { steps: 6 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'الرجوع إلى المشروع' }).click();
+  const g = parse(await exportFont(page)).charToGlyph('ب');
+  const points = g.path.commands.flatMap((c) => ('x' in c ? [[c.x, c.y]] : []));
+  assert.ok(points.length >= 3);
+  assert.deepEqual(points.filter(([x, y]) => x % 50 !== 0 || y % 50 !== 0), []);
+  assert.deepEqual(errors, []);
+  await context.close();
+});

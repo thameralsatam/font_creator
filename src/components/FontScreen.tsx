@@ -23,6 +23,8 @@ import { PresetModal } from './PresetModal';
 import { Button } from './ui/Button';
 import { Dropdown, MenuDivider, MenuItem } from './ui/Dropdown';
 import { DeriveModal } from './DeriveModal';
+import { useLiveFont } from './useLiveFont';
+import { composedText } from '../utils/composed';
 import { resolveAll, resolveGlyph } from '../utils/composites';
 import { Modal, ModalActions } from './ui/Modal';
 import { Toast } from './ui/Toast';
@@ -226,6 +228,10 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
       .map((g) => ({ data: g, glyph: g }));
   }, [q, place.tab, sections, others, glyphs]);
   const shown = list.slice(0, limit);
+  // «لا» و«الله» ونحوها: إن كانت خانتها فارغة في خط مستورد يركّبها بميزاته، تُعرض كما تظهر عند الكتابة
+  const made = (data: { unicode?: string }, g?: Glyph) =>
+    project.source?.useOriginal && !drawn(g) ? composedText(g?.unicode || data.unicode || '') : null;
+  const live = useLiveFont(project, shown.some((s) => made(s.data, s.glyph) !== null));
   const current = list.find((s) => slotKey(s) === place.picked || s.data.name === place.picked) ?? null;
   const part = current?.forms?.find((f) => f.form === place.form) ?? current?.forms?.[0] ?? current;
   const glyph = part?.glyph;
@@ -395,10 +401,12 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
                   aria-pressed={on}
                   disabled={selecting && !s.glyph}
                   onClick={() => press(s)}
-                  className={`flex aspect-square flex-col items-center justify-center overflow-hidden rounded-2xl transition-colors ${on ? 'bg-sand ring-2 ring-ink' : drawn(s.glyph) ? 'bg-surface shadow-sm' : 'bg-ink/[0.04] hover:bg-ink/[0.08]'} disabled:opacity-40`}
+                  className={`flex aspect-square flex-col items-center justify-center overflow-hidden rounded-2xl transition-colors ${on ? 'bg-sand ring-2 ring-ink' : drawn(s.glyph) || (live && made(s.data, s.glyph)) ? 'bg-surface shadow-sm' : 'bg-ink/[0.04] hover:bg-ink/[0.08]'} disabled:opacity-40`}
                 >
                   {drawn(s.glyph) ? (
                     <GlyphThumb glyph={s.glyph!} metrics={metrics} showGrid={false} className="h-full w-full p-1" />
+                  ) : live && made(s.data, s.glyph) ? (
+                    <span data-testid="made-by-font" className="text-2xl leading-none" style={{ fontFamily: live }}>{made(s.data, s.glyph)}</span>
                   ) : (
                     <span className="font-heading text-xl text-ink/45">{s.data.char || '·'}</span>
                   )}
@@ -440,6 +448,12 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
               )}
               <Button variant="primary" onClick={() => openPart(part)}>{t('فتح المحرر')}</Button>
             </div>
+            {live && made(current.data, current.glyph) && (
+              <div className="rounded-xl bg-surface p-2 text-center">
+                <p className="text-5xl leading-normal" style={{ fontFamily: live }}>{made(current.data, current.glyph)}</p>
+                <p className="text-xs text-ink-soft">{t('الخط يركّبها من حروفها، ولا تحتاج رسماً.')}</p>
+              </div>
+            )}
             {current.forms && (
               <div className="grid grid-cols-4 gap-1.5">
                 {current.forms.map((f) => {

@@ -59,24 +59,8 @@ export function clampHandle(h: Vec, m: FontMetrics): Vec {
    الالتصاق
    ============================================================ */
 
-/** خطوة الشبكة المعروضة فعلاً: تتضاعف عند التصغير. الرسم والالتصاق يستعملان نفس القيمة. */
-export function effectiveGridStep(step: number, scale: number): number {
-  let s = step;
-  while (s * scale < 10) s = coarserGridStep(s);
-  return s;
-}
-
-/**
- * أحجام شبكة متداخلة: كل حجم يقبل القسمة عليه من الذي قبله، فخطوط الشبكة الأكبر تبقى في مكانها
- * عند اختيار حجم أدق، وتظهر خطوط تقسيم إضافية بينها بدل استبدال كل الخطوط.
- */
-export const GRID_CHAIN = [500, 100, 50, 25, 5, 1] as const;
-
-/** أقرب حجم أكبر تقع خطوطه على خطوط الحجم الحالي (من السلسلة المتداخلة، وإلا الضعف). */
-export function coarserGridStep(s: number): number {
-  const c = GRID_CHAIN.filter((g) => g > s && g % s === 0).sort((a, b) => a - b)[0];
-  return c ?? s * 2;
-}
+/** أحجام الشبكة المتاحة. خطوة الشبكة هي المعروضة والملتصق بها دائماً، مهما كان التكبير. */
+export const GRID_SIZES = [10, 25, 50, 100] as const;
 
 /** المسافة إلى أقرب خط شبكة في الاتجاه المعطى (dir = 1 أو -1)، بإشارتها. */
 export function gridNudgeDelta(ref: number, dir: 1 | -1, g: number): number {
@@ -87,93 +71,25 @@ export function gridNudgeDelta(ref: number, dir: 1 | -1, g: number): number {
 
 export interface SnapContext {
   metrics: FontMetrics;
-  advanceWidth: number;
-  scale: number;
   gridStep: number;
   snapGrid: boolean;
-  snapPoints: boolean;
-  /** نقاط موجودة يمكن الالتصاق بها (بدون النقاط التي تُسحب الآن). */
-  points: Vec[];
-  /** خطوط دليل يلتصق بها المؤشر (مع الالتصاق بالنقاط). */
-  guidesX?: number[];
-  guidesY?: number[];
 }
 
 export interface SnapResult {
   x: number;
   y: number;
-  kind: 'none' | 'grid' | 'point' | 'metric';
-  guideX?: number;
-  guideY?: number;
-}
-
-const SNAP_PX = 8;
-
-function roundTo(v: number, step: number): number {
-  return Math.round(v / step) * step;
-}
-
-/** أقرب قيمة من القائمة ضمن العتبة، أو undefined. */
-function nearest(v: number, list: number[], thr: number): number | undefined {
-  let best: number | undefined;
-  let bd = thr;
-  for (const c of list) {
-    const d = Math.abs(c - v);
-    if (d <= bd) {
-      bd = d;
-      best = c;
-    }
-  }
-  return best;
+  kind: 'none' | 'grid' | 'point';
 }
 
 /**
- * يحوّل نقطة حرة إلى نقطة ملتصقة. الأولوية: نقطة موجودة، ثم خط مقياس، ثم الشبكة.
- * النتيجة دائماً أعداد صحيحة وداخل حدود المحرف. disable = تعطيل الالتصاق (مفتاح Alt).
+ * قاعدة واحدة: والشبكة مفعّلة تقع النقطة على تقاطع خطوطها، وإلا تبقى حيث وُضعت.
+ * النتيجة دائماً أعداد صحيحة وداخل حدود المحرف. disable = تعطيل مؤقت (مفتاح Alt).
  */
 export function snapPoint(p: Vec, ctx: SnapContext, disable = false): SnapResult {
-  const fin = (r: SnapResult): SnapResult => {
-    const c = clampPoint(r, ctx.metrics);
-    return { ...r, x: c.x, y: c.y };
-  };
-
-  if (disable) return fin({ x: p.x, y: p.y, kind: 'none' });
-
-  const thr = SNAP_PX / ctx.scale;
-  const step = effectiveGridStep(ctx.gridStep, ctx.scale);
-
-  if (ctx.snapPoints) {
-    let best: Vec | null = null;
-    let bd = thr;
-    for (const q of ctx.points) {
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
-      if (d <= bd) {
-        bd = d;
-        best = q;
-      }
-    }
-    if (best) {
-      return fin({ x: best.x, y: best.y, kind: 'point', guideX: best.x, guideY: best.y });
-    }
-
-    const m = ctx.metrics;
-    const gy = nearest(p.y, [0, m.xHeight, m.capHeight, m.ascender, m.descender, ...(ctx.guidesY ?? [])], thr);
-    const gx = nearest(p.x, [0, ctx.advanceWidth, ...(ctx.guidesX ?? [])], thr);
-    if (gx !== undefined || gy !== undefined) {
-      return fin({
-        x: gx ?? (ctx.snapGrid ? roundTo(p.x, step) : p.x),
-        y: gy ?? (ctx.snapGrid ? roundTo(p.y, step) : p.y),
-        kind: 'metric',
-        guideX: gx,
-        guideY: gy,
-      });
-    }
-  }
-
-  if (ctx.snapGrid) {
-    return fin({ x: roundTo(p.x, step), y: roundTo(p.y, step), kind: 'grid' });
-  }
-  return fin({ x: p.x, y: p.y, kind: 'none' });
+  const on = ctx.snapGrid && !disable;
+  const to = (v: number) => (on ? Math.round(v / ctx.gridStep) * ctx.gridStep : v);
+  const c = clampPoint({ x: to(p.x), y: to(p.y) }, ctx.metrics);
+  return { x: c.x, y: c.y, kind: on ? 'grid' : 'none' };
 }
 
 /** تقييد الاتجاه (مفتاح Shift): أفقي أو رأسي أو قطري 45 درجة بالنسبة لنقطة الأصل. */

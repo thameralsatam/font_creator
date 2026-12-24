@@ -27,6 +27,8 @@ interface DropdownProps {
   framed?: boolean;
   /** إظهار نص الزر على الشاشات الصغيرة أيضاً. افتراضياً تظهر الأيقونة وحدها. */
   labelOnMobile?: boolean;
+  /** أيقونة وتحتها الاسم صغيراً. */
+  caption?: boolean;
   /** auto = أسفل الزر، وتنقلب لأعلى إن ضاق المكان. */
   placement?: 'auto' | 'top' | 'bottom';
   /** start = تُحاذي القائمة حافة الزر الأولى (اليمنى في الواجهة العربية). */
@@ -59,6 +61,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   label,
   icon,
   iconOnly = false,
+  caption = false,
   framed = false,
   labelOnMobile = false,
   placement = 'auto',
@@ -157,7 +160,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
         title={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="shrink-0"
+        className={caption ? 'btn-cap shrink-0' : 'shrink-0'}
         onClick={() => {
           if (!open) {
             onOpen?.();
@@ -167,8 +170,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
         }}
       >
         {icon}
-        {!iconOnly && <span className={labelOnMobile ? '' : 'hidden md:inline'}>{label}</span>}
-        {!iconOnly && (
+        {!iconOnly && <span className={labelOnMobile || caption ? '' : 'hidden md:inline'}>{label}</span>}
+        {!iconOnly && !caption && (
           <ChevronDown
             className={`h-3 w-3 stroke-[1.5] transition-transform ${open ? 'rotate-180' : ''}`}
           />

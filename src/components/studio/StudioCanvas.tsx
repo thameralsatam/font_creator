@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { type AnchorPoint, type Contour, type FontMetrics, type Glyph } from '../../types/font';
 import { type Trace } from './DrawingAids';
 import { contourToPath, glyphFillPath } from '../../utils/pathGeometry';
-import { contourArrow, effectiveGridStep } from '../../utils/pathEdit';
+import { contourArrow } from '../../utils/pathEdit';
 import { type PointerInfo, type StudioEditor } from './useStudioEditor';
 import { useViewport } from './useViewport';
 import { ANCHOR_LABEL } from '../../utils/labels';
@@ -76,7 +76,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   const aux = useRef<Aux | null>(null);
 
   // الرسم والالتصاق يستعملان نفس خطوة الشبكة المعروضة
-  const step = effectiveGridStep(editor.settings.gridStep, s);
+  const step = editor.settings.gridStep;
   const tile = step * s;
 
   const metricLines = [
@@ -187,7 +187,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   let cursor = 'cursor-default';
   if (editor.tool === 'hand' || editor.spaceHeld) cursor = 'cursor-grab';
   else if (editor.tool === 'pen' || editor.tool === 'ruler' || editor.tool === 'rect' || editor.tool === 'ellipse') cursor = 'cursor-crosshair';
-  else if (editor.hover) cursor = editor.tool === 'move' ? 'cursor-move' : 'cursor-pointer';
+  else if (editor.hover) cursor = editor.hover.kind === 'contour' ? 'cursor-move' : 'cursor-pointer';
 
   const hoverContourId = editor.hover?.kind === 'contour' ? editor.hover.id : null;
   const hoverNodeId =
@@ -507,12 +507,6 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         ))}
 
       {/* مؤشرات الالتصاق */}
-      {!quiet && mark && mark.guideX !== undefined && (
-        <line x1={sx(mark.guideX)} x2={sx(mark.guideX)} y1={0} y2={size.h} className="stroke-sand-deep" strokeWidth="1" />
-      )}
-      {!quiet && mark && mark.guideY !== undefined && (
-        <line x1={0} x2={size.w} y1={sy(mark.guideY)} y2={sy(mark.guideY)} className="stroke-sand-deep" strokeWidth="1" />
-      )}
       {!quiet && mark && mark.kind === 'point' && (
         <circle cx={sx(mark.x)} cy={sy(mark.y)} r="10" fill="none" className="stroke-sand-deep" strokeWidth="2" />
       )}

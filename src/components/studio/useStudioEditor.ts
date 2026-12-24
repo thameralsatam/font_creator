@@ -33,7 +33,6 @@ import {
   nearestOnContours,
   openContourAt,
   newNode,
-  nodePositions,
   nodesInRect,
   removeContour,
   reverseContour,
@@ -53,17 +52,13 @@ import {
   alignContours,
   distributeContours,
   type AlignMode,
-  cloneContours,
   boundsOf,
   canPullOutHandles,
   contoursWithNodes,
-  translateAll,
-  coordRange,
   snapPoint,
   transformNodes,
   wholeContourIds,
   wrongDirectionCount,
-  effectiveGridStep,
   gridNudgeDelta,
   type Snapshot,
   transformAnchors,
@@ -72,7 +67,7 @@ import {
 } from '../../utils/pathEdit';
 import { addShape, buildShape, shapeBox, type ShapeBox, type ShapeKind } from '../../utils/shapes';
 
-export type ToolId = 'select' | 'move' | 'pen' | 'hand' | 'ruler' | 'rect' | 'ellipse';
+export type ToolId = 'select' | 'pen' | 'hand' | 'ruler' | 'rect' | 'ellipse';
 
 /** معاينة الشكل أثناء سحبه. */
 export interface ShapeDraft {
@@ -260,9 +255,8 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
   const [spaceHeld, setSpaceHeld] = useState(false);
   const [gridStep, setGridStep] = useState(50);
   const [snapGrid, setSnapGrid] = useState(true);
-  const [snapPoints, setSnapPoints] = useState(true);
-  const settings = useRef({ gridStep, snapGrid, snapPoints });
-  settings.current = { gridStep, snapGrid, snapPoints };
+  const settings = useRef({ gridStep, snapGrid });
+  settings.current = { gridStep, snapGrid };
 
   const gesture = useRef<Gesture>({ kind: 'none' });
   const past = useRef<Snapshot[]>([]);
@@ -351,16 +345,10 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     return (id && work.current.contours.find((c) => c.id === id)) || null;
   };
 
-  const snapCtx = (exclude?: ReadonlySet<string>): SnapContext => ({
+  const snapCtx = (): SnapContext => ({
     metrics: metricsRef.current,
-    advanceWidth: work.current.advanceWidth,
-    scale: scaleRef.current,
     gridStep: settings.current.gridStep,
     snapGrid: settings.current.snapGrid,
-    snapPoints: settings.current.snapPoints,
-    points: nodePositions(work.current.contours, exclude),
-    guidesX: guidesRef.current?.filter((g) => g.axis === 'v').map((g) => g.pos),
-    guidesY: guidesRef.current?.filter((g) => g.axis === 'h').map((g) => g.pos),
   });
 
   /* ---------- القلم ---------- */
@@ -420,14 +408,12 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       if (Math.abs(pt.x - from.x) < thr) pt.x = from.x;
       if (Math.abs(pt.y - from.y) < thr) pt.y = from.y;
     }
-    setSnapMark(s.kind === 'point' || s.kind === 'metric' ? s : null);
     return pt;
   };
 
   /** نقطة الشكل: التقاط الشبكة والمقاييس والنقاط، داخل حدود المحرف، بأعداد صحيحة. Alt يعطّل الالتصاق. */
   const shapePoint = (info: PointerInfo): Vec => {
     const s = snapPoint(info.world, snapCtx(), info.alt);
-    setSnapMark(s.kind === 'point' || s.kind === 'metric' ? s : null);
     const c = clampPoint({ x: s.x, y: s.y }, metricsRef.current);
     return { x: Math.round(c.x), y: Math.round(c.y) };
   };
@@ -461,11 +447,10 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       const fast = prev && now - prev.at < 380 && Math.hypot(info.screen.x - prev.x, info.screen.y - prev.y) < 8;
       const count = fast ? prev.count + 1 : 1;
       lastDown.current = { at: now, x: info.screen.x, y: info.screen.y, count };
-      // مرتان على نقطة: عادية أو ناعمة. ثلاث مرات على المحيط: نقطة جديدة بين نقطتين.
-      if (count === 2 && doubleClick(info, false)) return;
-      if (count === 3) {
+      // مرتان على نقطة: عادية أو ناعمة. مرتان على المحيط: نقطة جديدة بين نقطتين.
+      if (count === 2) {
         lastDown.current = null;
-        if (doubleClick(info, true)) return;
+        if (doubleClick(info, false) || doubleClick(info, true)) return;
       }
       const sel = liveSelection();
       const hh = hitHandle(contours, sel, info.world, hitRadius(info.touch, 8, 14));
@@ -533,6 +518,15 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
         };
         return;
       }
+      // داخل الشكل أو على محيطه: يُمسك المسار كله ويُسحب
+      const hc = modeRef.current === 'replace' ? hitContour(contours, info.world, hitRadius(info.touch, 8, 14)) : null;
+      if (hc) {
+        const ids = new Set(contours.find((x) => x.id === hc)!.nodes.map((n) => n.id));
+        if (info.shift) sel.forEach((id) => ids.add(id));
+        setSelection(ids);
+        gesture.current = { kind: 'drag', pre, base: contours, ids, startWorld: info.world, startScreen: info.screen, grab: info.world, mode: 'delta', toggleId: null, moved: false };
+        return;
+      }
       const mode = modeRef.current;
       const selMode: SelectMode = mode === 'replace' && info.shift ? 'add' : mode;
       const initial = selMode === 'replace' ? EMPTY : sel;
@@ -546,31 +540,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
         initial,
         moved: false,
       };
-      return;
     }
-
-    // أداة التحريك: تمسك المسار كله من جسمه
-    const hc = hitContour(contours, info.world, hitRadius(info.touch, 8, 14));
-    if (!hc) {
-      if (!info.shift) setSelection(EMPTY);
-      return;
-    }
-    const c = contours.find((x) => x.id === hc)!;
-    const ids = new Set(c.nodes.map((n) => n.id));
-    if (info.shift) liveSelection().forEach((id) => ids.add(id));
-    setSelection(ids);
-    gesture.current = {
-      kind: 'drag',
-      pre,
-      base: contours,
-      ids,
-      startWorld: info.world,
-      startScreen: info.screen,
-      grab: info.world,
-      mode: 'delta',
-      toggleId: null,
-      moved: false,
-    };
   };
 
   const penDown = (info: PointerInfo) => {
@@ -749,9 +719,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       const hh = hitHandle(contours, liveSelection(), info.world, hitRadius(info.touch, 8, 14));
       if (hh) return { kind: 'handle', id: `${hh.nodeId}:${hh.which}` };
       const hn = hitNode(contours, info.world, hitRadius(info.touch, 9, 16));
-      return hn ? { kind: 'node', id: hn.nodeId } : null;
-    }
-    if (t === 'move') {
+      if (hn) return { kind: 'node', id: hn.nodeId };
       const hc = hitContour(contours, info.world, hitRadius(info.touch, 8, 14));
       return hc ? { kind: 'contour', id: hc } : null;
     }
@@ -779,7 +747,6 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
         const pen = penContour();
         const last = pen?.nodes[pen.nodes.length - 1];
         const s = snapPoint(info.world, snapCtx(), info.alt);
-        setSnapMark(s.kind === 'point' || s.kind === 'metric' ? s : null);
         setPreview(
           pen && last
             ? {
@@ -818,18 +785,19 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
           y: g.grab.y + (info.world.y - g.startWorld.y),
         };
         if (info.shift) target = constrainAngle(g.grab, target);
-        const s = snapPoint(target, snapCtx(g.ids), info.alt);
+        const s = snapPoint(target, snapCtx(), info.alt);
         const fin = info.shift ? constrainAngle(g.grab, s) : s;
         dx = fin.x - g.grab.x;
         dy = fin.y - g.grab.y;
-        setSnapMark(s.kind === 'point' || s.kind === 'metric' ? s : null);
       } else {
         let v: Vec = { x: info.world.x - g.startWorld.x, y: info.world.y - g.startWorld.y };
         if (info.shift) v = constrainAngle({ x: 0, y: 0 }, v);
-        const step = effectiveGridStep(settings.current.gridStep, scaleRef.current);
-        const useGrid = settings.current.snapGrid && !info.alt;
-        dx = useGrid ? Math.round(v.x / step) * step : Math.round(v.x);
-        dy = useGrid ? Math.round(v.y / step) * step : Math.round(v.y);
+        const step = settings.current.gridStep;
+        const corner = settings.current.snapGrid && !info.alt ? boundsOf(g.base, g.ids) : null;
+        // والشبكة مفعّلة تقع زاوية المحدد على تقاطع، فلا يبقى الرسم بين الخطوط
+        const onGrid = (from: number, d: number) => (d === 0 ? 0 : Math.round((from + d) / step) * step - from);
+        dx = corner ? onGrid(corner.xMin, v.x) : Math.round(v.x);
+        dy = corner ? onGrid(corner.yMin, v.y) : Math.round(v.y);
       }
       apply({ contours: moveNodes(g.base, g.ids, dx, dy, m) });
       return;
@@ -843,7 +811,6 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       apply({
         contours: setHandle(g.base, g.nodeId, g.which, { x: target.x - g.origin.x, y: target.y - g.origin.y }, m),
       });
-      setSnapMark(s.kind === 'point' || s.kind === 'metric' ? s : null);
       return;
     }
 
@@ -997,10 +964,10 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     if (!settings.current.snapGrid) return nudge(ux * free, uy * free);
     const b = boundsOf(work.current.contours, sel);
     if (!b) return;
-    const g = effectiveGridStep(settings.current.gridStep, scaleRef.current);
+    const g = settings.current.gridStep;
     const extra = big ? g * 4 : 0;
-    const dx = ux ? gridNudgeDelta((b.xMin + b.xMax) / 2, ux > 0 ? 1 : -1, g) + Math.sign(ux) * extra : 0;
-    const dy = uy ? gridNudgeDelta((b.yMin + b.yMax) / 2, uy > 0 ? 1 : -1, g) + Math.sign(uy) * extra : 0;
+    const dx = ux ? gridNudgeDelta(b.xMin, ux > 0 ? 1 : -1, g) + Math.sign(ux) * extra : 0;
+    const dy = uy ? gridNudgeDelta(b.yMin, uy > 0 ? 1 : -1, g) + Math.sign(uy) * extra : 0;
     nudge(dx, dy);
   };
 
@@ -1367,9 +1334,6 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
         case 'KeyV':
           L.setTool('select');
           return;
-        case 'KeyM':
-          L.setTool('move');
-          return;
         case 'KeyP':
           L.setTool('pen');
           return;
@@ -1432,10 +1396,9 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     spaceHeld,
     canUndo: counts.past > 0,
     canRedo: counts.future > 0,
-    settings: { gridStep, snapGrid, snapPoints },
+    settings: { gridStep, snapGrid },
     setGridStep,
     setSnapGrid,
-    setSnapPoints,
     pointerDown,
     pointerMove,
     pointerUp,
