@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { VirtualGrid } from './VirtualGrid';
 import {
   Circle,
+  CircleDot,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -274,7 +275,6 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   });
   const toggle = (key: keyof ViewOptions) => setOptions((o) => ({ ...o, [key]: !o[key] }));
   const [showPreview, setShowPreview] = useState(false);
-  const [showMeasures, setShowMeasures] = useState(false);
   const setGuides = (fn: (all: Guide[]) => Guide[]) => onUpdateGlyph((g) => ({ ...g, guides: fn(g.guides ?? []) }));
   const addGuide = (axis: 'h' | 'v', pos: number) => {
     if ((glyph.guides ?? []).length >= MAX_GUIDES) return editor.notify(t('الحد الأقصى {n} خطاً للمحرف الواحد.', { n: MAX_GUIDES }));
@@ -379,7 +379,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             <NextIcon className={icon} />
           </Button>
         </div>
-        <div className="ms-auto flex items-center">
+        <div className="menu-mark ms-auto flex items-center">
           <ComponentsMenu project={project} glyph={glyph} setComponents={editor.setComponents} />
           <Button variant="quiet" icon title={t('تراجع (Ctrl+Z)')} disabled={!editor.canUndo} onClick={editor.undo}>
             <Undo2 className={icon} />
@@ -419,7 +419,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
               <Icon className={icon} />
             </Button>
           ))}
-          <Dropdown label={t('أشكال')} iconOnly icon={editor.tool === 'ellipse' ? <Circle className={icon} /> : <Square className={icon} />} active={editor.tool === 'rect' || editor.tool === 'ellipse'} width={200} placement="top">
+          <Dropdown label={t('أشكال')} iconOnly icon={editor.tool === 'ellipse' ? <Circle className={icon} /> : <Square className={icon} />} active={editor.tool === 'rect' || editor.tool === 'ellipse'} width={300} placement="top">
             {(close) => (
               <>
                 <MenuItem label={t('مستطيل')} icon={<Square className={icon} />} hint="U" active={editor.tool === 'rect'} onClick={() => { editor.setTool('rect'); close(); }} />
@@ -428,9 +428,17 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             )}
           </Dropdown>
           <span className="h-8 w-px shrink-0 bg-ink/15 lg:my-1 lg:h-px lg:w-8" aria-hidden />
-          <Button variant="quiet" icon className="lg:hidden" active={showMeasures} title={t('العرض والفراغان')} onClick={() => setShowMeasures((v) => !v)}>
-            <MoveHorizontal className={icon} />
-          </Button>
+          <div className="contents lg:hidden">
+            <Dropdown label={t('العرض والفراغان')} iconOnly icon={<MoveHorizontal className={icon} />} width={300} placement="top">
+              {() => (
+                <div data-testid="measures">
+                  <NumberRow label={t('فراغ اليمين')} value={rsb} onCommit={editor.changeRsb} />
+                  <NumberRow label={t('العرض')} value={glyph.advanceWidth} onCommit={editor.setAdvance} />
+                  <NumberRow label={t('فراغ اليسار')} value={lsb} onCommit={editor.changeLsb} />
+                </div>
+              )}
+            </Dropdown>
+          </div>
           <Dropdown label={t('تحرير')} iconOnly icon={<Pencil className={icon} />} width={300} placement="top">
           {(close) => {
             const go = (fn: () => void) => () => {
@@ -490,7 +498,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             );
           }}
           </Dropdown>
-          <Dropdown label={t('مسار')} iconOnly icon={<Spline className={icon} />} width={310} placement="top">
+          <Dropdown label={t('مسار')} iconOnly icon={<Spline className={icon} />} width={300} placement="top">
           {(close) => {
             const go = (fn: () => void) => () => {
               fn();
@@ -570,7 +578,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </>
           )}
           </Dropdown>
-          <Dropdown label={t('حرف')} iconOnly icon={<Type className={icon} />} width={310} placement="top">
+          <Dropdown label={t('حرف')} iconOnly icon={<Type className={icon} />} width={300} placement="top">
           {(close) => (
             <>
               <MenuLabel>{t('العرض والعارضان (بوحدات الخط)')}</MenuLabel>
@@ -677,13 +685,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </Button>
           </div>
           <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-col items-center gap-2">
-            {showMeasures && (
-              <div data-testid="measures" className="pointer-events-auto grid w-full grid-cols-3 gap-1.5 rounded-xl bg-paper-deep p-2 shadow-md lg:hidden">
-                {fields}
-              </div>
-            )}
           {hasSelection && (
-            <div data-testid="selection-bar" className="pointer-events-auto flex w-fit items-center gap-1 rounded-xl bg-paper-deep px-1 shadow-md">
+            <div data-testid="selection-bar" className="menu-mark pointer-events-auto flex w-fit items-center gap-1 rounded-xl bg-paper-deep px-1 shadow-md">
               <div dir="ltr" className="flex">
                 {(
                   [
@@ -704,7 +707,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
                   </Button>
                 ))}
               </div>
-              <Dropdown label={t('نوع النقطة')} labelOnMobile width={260}>
+              <Dropdown label={t('نوع النقطة')} iconOnly icon={<CircleDot className={icon} />} width={300}>
                 {(close) => {
                   const go = (fn: () => void) => () => {
                     fn();

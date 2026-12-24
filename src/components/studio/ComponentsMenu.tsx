@@ -100,7 +100,7 @@ export const ComponentsMenu: React.FC<{ project: FontProject; glyph: Glyph; setC
   };
 
   return (
-    <Dropdown label={t('المكوّنات')} iconOnly icon={<Layers className={icon} />} placement="bottom" width={340}>
+    <Dropdown label={t('المكوّنات')} iconOnly icon={<Layers className={icon} />} placement="bottom" width={300}>
       {() => (
         <div data-testid="components-menu">
           <MenuLabel>{t('مكوّنات هذا المحرف ({n})', { n: comps.length })}</MenuLabel>

@@ -84,6 +84,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
     const r = trigger.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const vv = window.visualViewport;
+    const visible = vv ? vv.height + vv.offsetTop : vh;
     const w = Math.min(width, vw - MARGIN * 2);
     const rtl = getComputedStyle(trigger).direction === 'rtl';
 
@@ -107,7 +109,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
       up,
       maxHeight: Math.max(140, Math.min(space, vh * 0.7)),
       top: up ? undefined : r.bottom + GAP,
-      bottom: up ? vh - r.top + GAP : undefined,
+      // مع لوحة مفاتيح الهاتف تبقى القائمة فوقها
+      bottom: up ? Math.max(vh - r.top + GAP, vh - visible + MARGIN) : undefined,
     });
   }, [width, align, placement]);
 
@@ -124,6 +127,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
       const target = e.target as Node;
       if (triggerRef.current?.contains(target)) return;
       if (panelRef.current?.contains(target)) return;
+      // إن كان حقل داخل القائمة قيد التعديل تُعتمد قيمته قبل إغلاقها
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && panelRef.current?.contains(active)) active.blur();
       setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -136,12 +142,14 @@ export const Dropdown: React.FC<DropdownProps> = ({
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', compute);
+    window.visualViewport?.addEventListener('resize', compute);
     // التقاط أي تمرير، ومنه تمرير الشريط الأفقي، لتبقى القائمة ملتصقة بالزر
     window.addEventListener('scroll', compute, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', compute);
+      window.visualViewport?.removeEventListener('resize', compute);
       window.removeEventListener('scroll', compute, true);
     };
   }, [open, compute]);
