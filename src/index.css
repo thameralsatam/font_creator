@@ -324,7 +324,7 @@
 
 /* شريط أدوات المحرر: أيقونات أكبر تتقاسم العرض */
 .tool-bar .btn { flex: 1 1 0; min-width: 0; max-width: 3rem; height: 3rem; padding: 0; }
-.tool-bar .btn > svg { width: 1.25rem; height: 1.25rem; }
+.tool-bar .btn > svg { width: 1.1rem; height: 1.1rem; }
 /* علامة موحّدة لكل زر يفتح قائمة: مثلث صغير أعلاه */
 .tool-bar .btn[aria-haspopup='menu'],
 .menu-mark .btn-icon[aria-haspopup='menu'] { position: relative; }
