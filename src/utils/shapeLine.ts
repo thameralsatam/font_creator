@@ -51,7 +51,8 @@ export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = [
     const prev = near(i, -1);
     const joinsPrev = !!prev && joinOf(prev) === 'D' && joinOf(c) !== 'U';
     const lamAlef = c === 'ل' && chars[i + 1] ? byChar.get(c + chars[i + 1]) : undefined; // i18n-keep
-    if (lamAlef?.glyph) {
+    // الرمز الجاهز الفارغ (يتركّب بميزات الخط) لا يحل محل الحرفين
+    if (lamAlef?.glyph && (lamAlef.glyph.contours.length > 0 || lamAlef.glyph.components?.length)) {
       const final = joinsPrev ? glyphs.find((g) => g.name === `${lamAlef.glyph!.name}.fina`) : undefined;
       run.push({ glyph: final ?? lamAlef.glyph, char: c });
       i++;

@@ -9,7 +9,6 @@ import React, {
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { Button } from './Button';
-import { useHelp } from '../help/HelpContext';
 
 /*
   القائمة المنسدلة الموحّدة. كل مجموعة أدوات تعيش داخل زر واحد يفتح قائمة.
@@ -35,8 +34,6 @@ interface DropdownProps {
   /** عرض القائمة بالبكسل. يقلّ تلقائياً إن كانت الشاشة أضيق منه. */
   width?: number;
   soon?: boolean;
-  /** في وضع التعليمات: الضغطة الأولى تشرح الزر، والثانية تفتح القائمة. */
-  helpId?: string;
   /** يظهر الزر مضيئاً حتى والقائمة مغلقة (مثل أداة مختارة). */
   active?: boolean;
   /** يُستدعى عند فتح القائمة بنقرة عادية (ليس في وضع التعليمات). */
@@ -68,24 +65,17 @@ export const Dropdown: React.FC<DropdownProps> = ({
   align = 'start',
   width = 256,
   soon = false,
-  helpId,
   active = false,
   onOpen,
   openWhen = true,
   children,
 }) => {
-  const help = useHelp();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<Position | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => setOpen(false), []);
-
-  // عند إطفاء وضع التعليمات تُغلق القوائم المفتوحة
-  useEffect(() => {
-    if (!help.on) setOpen(false);
-  }, [help.on]);
 
   const compute = useCallback(() => {
     const trigger = triggerRef.current;
@@ -94,6 +84,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
     const r = trigger.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+    const vv = window.visualViewport;
+    const visible = vv ? vv.height + vv.offsetTop : vh;
     const w = Math.min(width, vw - MARGIN * 2);
     const rtl = getComputedStyle(trigger).direction === 'rtl';
 
@@ -117,7 +109,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
       up,
       maxHeight: Math.max(140, Math.min(space, vh * 0.7)),
       top: up ? undefined : r.bottom + GAP,
-      bottom: up ? vh - r.top + GAP : undefined,
+      // مع لوحة مفاتيح الهاتف تبقى القائمة فوقها
+      bottom: up ? Math.max(vh - r.top + GAP, vh - visible + MARGIN) : undefined,
     });
   }, [width, align, placement]);
 
@@ -134,7 +127,9 @@ export const Dropdown: React.FC<DropdownProps> = ({
       const target = e.target as Node;
       if (triggerRef.current?.contains(target)) return;
       if (panelRef.current?.contains(target)) return;
-      if (target instanceof Element && target.closest('[data-help-panel]')) return;
+      // إن كان حقل داخل القائمة قيد التعديل تُعتمد قيمته قبل إغلاقها
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && panelRef.current?.contains(active)) active.blur();
       setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -147,12 +142,14 @@ export const Dropdown: React.FC<DropdownProps> = ({
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', compute);
+    window.visualViewport?.addEventListener('resize', compute);
     // التقاط أي تمرير، ومنه تمرير الشريط الأفقي، لتبقى القائمة ملتصقة بالزر
     window.addEventListener('scroll', compute, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', compute);
+      window.visualViewport?.removeEventListener('resize', compute);
       window.removeEventListener('scroll', compute, true);
     };
   }, [open, compute]);
@@ -170,11 +167,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
         aria-expanded={open}
         className="shrink-0"
         onClick={() => {
-          if (help.on && helpId && help.topicId !== helpId) {
-            help.show(helpId);
-            return;
-          }
-          if (!help.on && !open) {
+          if (!open) {
             onOpen?.();
             if (!openWhen) return;
           }
@@ -223,8 +216,6 @@ interface MenuItemProps {
   /** عند تمريرها (true أو false) تظهر علامة اختيار عند true. */
   active?: boolean;
   soon?: boolean;
-  /** معرّف الشرح في وضع التعليمات. */
-  helpId?: string;
   /** معطّل مؤقتاً لعدم انطباق الأمر الآن (ليس "قريباً"). */
   disabled?: boolean;
   onClick?: () => void;
@@ -237,18 +228,16 @@ export const MenuItem: React.FC<MenuItemProps> = ({
   active,
   soon = false,
   disabled = false,
-  helpId,
   onClick,
 }) => {
-  const help = useHelp();
   return (
   <button
     type="button"
     role="menuitem"
     className={`menu-item ${soon ? 'is-soon' : ''}`}
-    disabled={!help.on && (soon || disabled)}
+    disabled={soon || disabled}
     title={soon ? `${label} ${t('(قريباً)')}` : undefined}
-    onClick={help.on ? () => help.show(helpId ?? null) : onClick}
+    onClick={onClick}
   >
     {icon && <span className="flex h-4 w-4 items-center justify-center">{icon}</span>}
     <span className="flex-1">{label}</span>

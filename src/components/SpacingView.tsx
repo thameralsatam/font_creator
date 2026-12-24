@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Minus, Plus, Trash2 } from 'lucide-react';
 import { isRtl, t, tx } from '../i18n';
+import { useLiveFont } from './useLiveFont';
 import { type FontProject, type Glyph, type KernPair } from '../types/font';
 import { boundsOf, setLsb, setRsb, type Snapshot } from '../utils/pathEdit';
 import { resolveAll, resolveGlyph } from '../utils/composites';
@@ -52,6 +53,7 @@ export const SpacingView: React.FC<{
   const m = project.metrics;
   const glyphs = useMemo(() => resolveAll(project), [project.glyphs]);
   const kerning = project.kerning ?? [];
+  const live = useLiveFont(project, !!project.source?.useOriginal);
   const line = useMemo(() => shapeLine(text, glyphs, project.kerning), [text, glyphs, project.kerning]);
   const [picked, setPicked] = useState(0);
 
@@ -127,6 +129,14 @@ export const SpacingView: React.FC<{
             })}
           </svg>
         </div>
+        {live && text.trim() !== '' && (
+          <div className="rounded-2xl bg-surface px-3 py-2">
+            <p className="text-xs text-ink-soft">{t('كما يظهر في الخط')}</p>
+            <p data-testid="live-line" dir="auto" className="overflow-x-auto whitespace-nowrap text-4xl leading-loose" style={{ fontFamily: live }}>
+              {text}
+            </p>
+          </div>
+        )}
         {line.missing.length > 0 && <p className="text-xs text-ink-soft">{t('غير موجود في الخط: {list}', { list: line.missing.join(' ') })}</p>}
       </div>
 

@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Layers, Link2Off, Trash2 } from 'lucide-react';
+import { Layers, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Link2Off, Trash2 } from 'lucide-react';
 import { t } from '../../i18n';
 import type { FontProject, Glyph, GlyphComponent } from '../../types/font';
 import { addComponent, detachComponents, detachOne, moveComponent, wouldCycle } from '../../utils/composites';
 import { Button } from '../ui/Button';
 import { Dropdown, MenuDivider, MenuItem, MenuLabel } from '../ui/Dropdown';
-import { useHelp } from '../help/HelpContext';
 import type { Snapshot } from '../../utils/pathEdit';
 
 const icon = 'h-4 w-4 stroke-[1.5]';
@@ -14,13 +13,12 @@ const STEP = 10;
 
 /** حقل رقمي صغير: يُطبَّق عند Enter أو مغادرة الحقل، وغير الصالح يرجع إلى القيمة القديمة. */
 const Num: React.FC<{ label: string; value: number; onCommit: (n: number) => void; testId: string }> = ({ label, value, onCommit, testId }) => {
-  const help = useHelp();
   return (
     <label className="flex items-center gap-1.5 text-xs">
       <span className="text-ink-soft">{label}</span>
       <input
         key={value}
-        readOnly={help.on}
+        
         dir="ltr"
         inputMode="numeric"
         data-testid={testId}
@@ -29,7 +27,6 @@ const Num: React.FC<{ label: string; value: number; onCommit: (n: number) => voi
         style={{ width: 72, height: 30 }}
         className="field text-center font-mono"
         onBlur={(e) => {
-          if (help.on) return;
           const n = Number(e.currentTarget.value.trim());
           if (e.currentTarget.value.trim() !== '' && Number.isFinite(n) && Math.round(n) !== value) onCommit(Math.round(n));
           else e.currentTarget.value = String(value);
@@ -69,7 +66,7 @@ const Candidates: React.FC<{ project: FontProject; glyph: Glyph; filter: string;
       <div className="max-h-44 overflow-auto" data-testid="component-candidates">
         {found.length === 0 && <p className="px-3 py-2 text-xs text-ink-soft">{t('لا محارف مطابقة.')}</p>}
         {found.slice(0, SHOWN).map((g) => (
-          <MenuItem key={g.id} label={`${g.char ? g.char + '  ' : ''}${g.name}`} helpId="components.add" onClick={() => onAdd(g.id)} />
+          <MenuItem key={g.id} label={`${g.char ? g.char + '  ' : ''}${g.name}`} onClick={() => onAdd(g.id)} />
         ))}
         {found.length > SHOWN && <p className="px-3 py-2 text-xs text-ink-soft">{t('اكتب في البحث لإظهار الباقي.')}</p>}
       </div>
@@ -103,7 +100,7 @@ export const ComponentsMenu: React.FC<{ project: FontProject; glyph: Glyph; setC
   };
 
   return (
-    <Dropdown label={t('المكوّنات')} helpId="components" icon={<Layers className={icon} />} placement="bottom" width={340}>
+    <Dropdown label={t('المكوّنات')} iconOnly icon={<Layers className={icon} />} placement="bottom" width={300}>
       {() => (
         <div data-testid="components-menu">
           <MenuLabel>{t('مكوّنات هذا المحرف ({n})', { n: comps.length })}</MenuLabel>
@@ -144,7 +141,7 @@ export const ComponentsMenu: React.FC<{ project: FontProject; glyph: Glyph; setC
               </div>
             );
           })}
-          {comps.length > 0 && <MenuItem label={t('فك كل الارتباطات')} helpId="components.detach" icon={<Link2Off className={icon} />} onClick={detachAll} />}
+          {comps.length > 0 && <MenuItem label={t('فك كل الارتباطات')} icon={<Link2Off className={icon} />} onClick={detachAll} />}
           <MenuDivider />
           <MenuLabel>{t('إضافة مكوّن')}</MenuLabel>
           <Candidates

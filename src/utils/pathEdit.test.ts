@@ -9,7 +9,6 @@ import {
   constrainAngle,
   cornerNodes,
   deleteNodes,
-  effectiveGridStep,
   flipHFn,
   hitContour,
   hitEndpoint,
@@ -50,36 +49,15 @@ const square = (): Contour => ({
 
 const ctx = (over: Partial<SnapContext> = {}): SnapContext => ({
   metrics: M,
-  advanceWidth: 500,
-  scale: 1,
   gridStep: 50,
   snapGrid: true,
-  snapPoints: true,
-  points: [],
   ...over,
 });
 
-test('effectiveGridStep steps up the nested chain until lines are at least 10px apart', () => {
-  assert.equal(effectiveGridStep(50, 1), 50);
-  assert.equal(effectiveGridStep(10, 0.5), 50);
-  assert.equal(effectiveGridStep(10, 0.1), 100);
-});
-
-test('snapPoint: grid, point, metric, disabled, clamped', () => {
-  assert.deepEqual(snapPoint({ x: 123, y: 262 }, ctx({ snapPoints: false })).kind, 'grid');
-  assert.equal(snapPoint({ x: 123, y: 262 }, ctx({ snapPoints: false })).x, 100);
-  assert.equal(snapPoint({ x: 123, y: 262 }, ctx({ snapPoints: false })).y, 250);
-
-  const p = snapPoint({ x: 203, y: 207 }, ctx({ points: [{ x: 200, y: 210 }] }));
-  assert.equal(p.kind, 'point');
-  assert.equal(p.x, 200);
-  assert.equal(p.y, 210);
-
-  const m = snapPoint({ x: 177, y: 497 }, ctx({ snapGrid: false }));
-  assert.equal(m.kind, 'metric');
-  assert.equal(m.y, 500);
-  assert.equal(m.guideY, 500);
-  assert.equal(m.x, 177);
+test('snapPoint: الشبكة مفعّلة = على التقاطع دائماً، ومتوقفة = حيث وُضعت', () => {
+  assert.deepEqual(snapPoint({ x: 123, y: 262 }, ctx()), { x: 100, y: 250, kind: 'grid' });
+  assert.deepEqual(snapPoint({ x: 203, y: 497 }, ctx({ gridStep: 10 })), { x: 200, y: 500, kind: 'grid' });
+  assert.deepEqual(snapPoint({ x: 177, y: 497 }, ctx({ snapGrid: false })), { x: 177, y: 497, kind: 'none' });
 
   const off = snapPoint({ x: 123.4, y: 262.6 }, ctx(), true);
   assert.equal(off.kind, 'none');

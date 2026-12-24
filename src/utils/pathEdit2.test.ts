@@ -241,14 +241,9 @@ test('alignContours and distributeContours', async () => {
   assert.equal(distributeContours([a, b], new Set(), 'h', M8), null);
 });
 
-test('grid chain is nested and nudge goes to the next grid line', async () => {
-  const { GRID_CHAIN, effectiveGridStep, coarserGridStep, gridNudgeDelta } = await import('./pathEdit');
-  for (let i = 1; i < GRID_CHAIN.length; i++) assert.equal(GRID_CHAIN[i - 1] % GRID_CHAIN[i], 0);
-  assert.equal(coarserGridStep(25), 50);
-  assert.equal(coarserGridStep(5), 25);
-  assert.equal(coarserGridStep(30), 60);
-  assert.equal(effectiveGridStep(5, 0.5), 25); // 5*.5<10 → 25*.5=12.5
-  assert.equal(effectiveGridStep(50, 1), 50);
+test('grid sizes and nudge to the next grid line', async () => {
+  const { GRID_SIZES, gridNudgeDelta } = await import('./pathEdit');
+  assert.deepEqual([...GRID_SIZES], [10, 25, 50, 100]);
   assert.equal(gridNudgeDelta(100, 1, 50), 50);
   assert.equal(gridNudgeDelta(100, -1, 50), -50);
   assert.equal(gridNudgeDelta(120, 1, 50), 30);
@@ -318,12 +313,6 @@ test('removeRedundant drops collinear and coincident points only', async () => {
   assert.equal(removeRedundant([tri]).removed, 0);
 });
 
-test('snapPoint snaps to guide lines', async () => {
-  const { snapPoint } = await import('./pathEdit');
-  const ctx = { metrics: { upm: 1000, ascender: 800, capHeight: 700, xHeight: 500, descender: -200 }, advanceWidth: 600, scale: 1, gridStep: 50, snapGrid: false, snapPoints: true, points: [], guidesX: [333], guidesY: [111] };
-  const r = snapPoint({ x: 336, y: 114 }, ctx);
-  assert.deepEqual([r.x, r.y, r.kind], [333, 111, 'metric']);
-});
 
 test('direction: overlapping same-direction contours are not holes (no false warning), nested ones still are', () => {
   const a = rectAt('a', 0, 0, 300, 300);

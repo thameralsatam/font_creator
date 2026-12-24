@@ -1,11 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { t, tx } from '../i18n';
-import { BookOpen, Copy, FileText, HardDrive, Plus, Settings2, Trash2 } from 'lucide-react';
+import { Copy, FileText, HardDrive, Plus, Settings2, Trash2 } from 'lucide-react';
 import { type FontProject } from '../types/font';
 import { isReady } from '../utils/glyphLogic';
 import { FontInfoModal, type InfoPatch } from './FontInfoModal';
 import { GlyphThumb } from './GlyphThumb';
-import { HelpBook } from './help/HelpBook';
 import { StorageModal } from './StorageModal';
 import { backupDue, lastBackupTime } from '../utils/storage';
 import { uid } from '../utils/fontLogic';
@@ -14,7 +13,7 @@ import { Button } from './ui/Button';
 import { resolveAll } from '../utils/composites';
 import { LangButton } from './ui/LangButton';
 import { CardMenu } from './ui/CardMenu';
-import { Dropdown, MenuItem, MenuLabel } from './ui/Dropdown';
+import { Dropdown, MenuItem } from './ui/Dropdown';
 import { Modal, ModalActions } from './ui/Modal';
 
 interface ProjectsDashboardProps {
@@ -80,7 +79,6 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
   const [showCreate, setShowCreate] = useState(false);
   const [editing, setEditing] = useState<FontProject | null>(null);
   const [deleting, setDeleting] = useState<FontProject | null>(null);
-  const [showHelp, setShowHelp] = useState(false);
   const [showStorage, setShowStorage] = useState(false);
   const needBackup = backupDue(Date.now(), lastBackupTime(), projects.length > 0);
   const restore = (list: FontProject[]) =>
@@ -124,7 +122,6 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
           <Dropdown label={t('الإعدادات')} iconOnly framed icon={<Settings2 className={icon} />} placement="bottom" width={220}>
             {(close) => (
               <>
-                <MenuItem label={t('كتاب التعليمات')} icon={<BookOpen className={icon} />} onClick={() => { close(); setShowHelp(true); }} />
                 <MenuItem label={t('النسخ الاحتياطية')} icon={<HardDrive className={icon} />} hint={needBackup ? '!' : undefined} onClick={() => { close(); setShowStorage(true); }} />
               </>
             )}
@@ -163,8 +160,6 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
         <HardDrive className={icon} />
         <span>{t('النسخ الاحتياطية')}</span>
       </Button>
-
-      {showHelp && <HelpBook onClose={() => setShowHelp(false)} />}
       {showStorage && <StorageModal projects={projects} onRestore={restore} onClose={() => setShowStorage(false)} />}
 
       {showCreate && (
