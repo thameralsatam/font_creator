@@ -325,7 +325,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
         </Button>
       </header>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-ink/10 bg-surface sm:static sm:gap-1 sm:self-center sm:rounded-2xl sm:border-0 sm:p-1">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-ink/10 bg-surface sm:sticky sm:top-2 sm:bottom-auto sm:gap-1 sm:self-center sm:rounded-2xl sm:border-0 sm:p-1">
         {navItem('glyphs', t('الحروف'))}
         {navItem('spacing', t('المسافات'))}
         {navItem('font', t('الخط'))}

@@ -309,7 +309,8 @@
 
 .animate-modal-enter { animation: modalEnter 0.28s var(--ease-soft) forwards; }
 .animate-backdrop-fade { animation: backdropFade 0.25s ease-out forwards; }
-.animate-view-fade { animation: viewFadeIn 0.35s var(--ease-soft) forwards; }
+/* backwards لا forwards: التحويل الباقي بعد الحركة يجعل العناصر المثبتة داخله تتحرك مع التمرير */
+.animate-view-fade { animation: viewFadeIn 0.35s var(--ease-soft) backwards; }
 .animate-dropdown-slide { animation: dropdownSlide 0.2s var(--ease-soft) forwards; }
 .animate-fade-in { animation: fadeIn 0.2s ease-out forwards; }
 

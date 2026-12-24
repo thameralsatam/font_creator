@@ -210,3 +210,22 @@ test('الأقسام الثلاثة: ضبط مسافة بين حرفين يبق�
   assert.deepEqual(errors, []);
   await context.close();
 });
+
+test('على الهاتف: أقسام الأسفل تبقى ظاهرة في أسفل الشاشة مع التمرير', async () => {
+  const { page, context, errors } = await freshPage();
+  await page.setViewportSize({ width: 390, height: 700 });
+  await createProject(page);
+  const nav = page.locator('nav').filter({ hasText: 'المسافات' });
+  const bottom = async () => {
+    const box = (await nav.boundingBox())!;
+    return Math.round(box.y + box.height);
+  };
+  await page.waitForTimeout(500);
+  assert.equal(await bottom(), 700);
+  await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(500);
+  assert.ok((await page.evaluate(() => window.scrollY)) > 0);
+  assert.equal(await bottom(), 700);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
