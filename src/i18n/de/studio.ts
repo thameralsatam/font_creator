@@ -10,6 +10,7 @@ const d: Dict = {
   'معاينة الحرف بين جيرانه': 'Zeichen zwischen Nachbarn ansehen',
   'الخط يركّبها من حروفها، ولا تحتاج رسماً.': 'Die Schrift setzt sie aus Buchstaben zusammen; keine Zeichnung nötig.',
   'كما يظهر في الخط': 'So erscheint es in der Schrift',
+  'العرض والفراغان': 'Breite und Abstände',
   'تجربة الخط': 'Schrift testen',
   'حذف المحدد': 'Auswahl löschen',
   'إضافة من SVG': 'Aus SVG hinzufügen',

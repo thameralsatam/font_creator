@@ -26,6 +26,7 @@ import {
   Minimize2,
   Maximize,
   MousePointer2,
+  MoveHorizontal,
   Pencil,
   Spline,
   Eye,
@@ -273,6 +274,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   });
   const toggle = (key: keyof ViewOptions) => setOptions((o) => ({ ...o, [key]: !o[key] }));
   const [showPreview, setShowPreview] = useState(false);
+  const [showMeasures, setShowMeasures] = useState(false);
   const setGuides = (fn: (all: Guide[]) => Guide[]) => onUpdateGlyph((g) => ({ ...g, guides: fn(g.guides ?? []) }));
   const addGuide = (axis: 'h' | 'v', pos: number) => {
     if ((glyph.guides ?? []).length >= MAX_GUIDES) return editor.notify(t('الحد الأقصى {n} خطاً للمحرف الواحد.', { n: MAX_GUIDES }));
@@ -331,6 +333,14 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   const hasDrawing = glyph.contours.length > 0;
   const lsb = bounds ? Math.round(bounds.xMin) : null;
   const rsb = bounds ? glyph.advanceWidth - Math.round(bounds.xMax) : null;
+
+  const fields = (
+    <>
+      <Field label={t('يمين')} value={rsb} onCommit={editor.changeRsb} />
+      <Field label={t('العرض')} value={glyph.advanceWidth} onCommit={editor.setAdvance} />
+      <Field label={t('يسار')} value={lsb} onCommit={editor.changeLsb} />
+    </>
+  );
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col bg-paper">
@@ -401,16 +411,15 @@ const StudioInner: React.FC<StudioScreenProps> = ({
         </aside>
 
         <nav
-          className="order-3 flex shrink-0 items-center justify-between border-t border-ink/10 bg-surface px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 lg:order-none lg:flex-col lg:justify-start lg:gap-1 lg:border-e lg:border-t-0 lg:p-1.5"
+          className="tool-bar order-3 flex shrink-0 items-center justify-between border-t border-ink/10 bg-surface px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 lg:order-none lg:flex-col lg:justify-start lg:gap-1 lg:border-e lg:border-t-0 lg:p-1.5"
           aria-label={t('الأدوات')}
         >
           {TOOLS.map(({ id, label, key, Icon }) => (
-            <Button key={id} variant="quiet" className="btn-cap" active={editor.tool === id} title={`${label} (${key})`} onClick={() => editor.setTool(id)}>
+            <Button key={id} variant="quiet" icon active={editor.tool === id} title={`${label} (${key})`} onClick={() => editor.setTool(id)}>
               <Icon className={icon} />
-              <span>{label}</span>
             </Button>
           ))}
-          <Dropdown label={t('أشكال')} caption icon={editor.tool === 'ellipse' ? <Circle className={icon} /> : <Square className={icon} />} active={editor.tool === 'rect' || editor.tool === 'ellipse'} width={200} placement="top">
+          <Dropdown label={t('أشكال')} iconOnly icon={editor.tool === 'ellipse' ? <Circle className={icon} /> : <Square className={icon} />} active={editor.tool === 'rect' || editor.tool === 'ellipse'} width={200} placement="top">
             {(close) => (
               <>
                 <MenuItem label={t('مستطيل')} icon={<Square className={icon} />} hint="U" active={editor.tool === 'rect'} onClick={() => { editor.setTool('rect'); close(); }} />
@@ -419,7 +428,10 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             )}
           </Dropdown>
           <span className="h-8 w-px shrink-0 bg-ink/15 lg:my-1 lg:h-px lg:w-8" aria-hidden />
-          <Dropdown label={t('تحرير')} caption icon={<Pencil className={icon} />} width={300} placement="top">
+          <Button variant="quiet" icon className="lg:hidden" active={showMeasures} title={t('العرض والفراغان')} onClick={() => setShowMeasures((v) => !v)}>
+            <MoveHorizontal className={icon} />
+          </Button>
+          <Dropdown label={t('تحرير')} iconOnly icon={<Pencil className={icon} />} width={300} placement="top">
           {(close) => {
             const go = (fn: () => void) => () => {
               fn();
@@ -478,7 +490,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             );
           }}
           </Dropdown>
-          <Dropdown label={t('مسار')} caption icon={<Spline className={icon} />} width={310} placement="top">
+          <Dropdown label={t('مسار')} iconOnly icon={<Spline className={icon} />} width={310} placement="top">
           {(close) => {
             const go = (fn: () => void) => () => {
               fn();
@@ -503,7 +515,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             );
           }}
           </Dropdown>
-          <Dropdown label={t('عرض')} caption icon={<Eye className={icon} />} width={300} placement="top">
+          <Dropdown label={t('عرض')} iconOnly icon={<Eye className={icon} />} width={300} placement="top">
           {() => (
             <>
               <MenuLabel>{t('إظهار')}</MenuLabel>
@@ -558,7 +570,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </>
           )}
           </Dropdown>
-          <Dropdown label={t('حرف')} caption icon={<Type className={icon} />} width={310} placement="top">
+          <Dropdown label={t('حرف')} iconOnly icon={<Type className={icon} />} width={310} placement="top">
           {(close) => (
             <>
               <MenuLabel>{t('العرض والعارضان (بوحدات الخط)')}</MenuLabel>
@@ -664,8 +676,14 @@ const StudioInner: React.FC<StudioScreenProps> = ({
               <Maximize className={icon} />
             </Button>
           </div>
+          <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-col items-center gap-2">
+            {showMeasures && (
+              <div data-testid="measures" className="pointer-events-auto grid w-full grid-cols-3 gap-1.5 rounded-xl bg-paper-deep p-2 shadow-md lg:hidden">
+                {fields}
+              </div>
+            )}
           {hasSelection && (
-            <div data-testid="selection-bar" className="absolute inset-x-2 top-2 z-10 mx-auto flex w-fit items-center gap-1 rounded-xl bg-paper-deep px-1 shadow-md">
+            <div data-testid="selection-bar" className="pointer-events-auto flex w-fit items-center gap-1 rounded-xl bg-paper-deep px-1 shadow-md">
               <div dir="ltr" className="flex">
                 {(
                   [
@@ -709,6 +727,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
               </Button>
             </div>
           )}
+          </div>
           {editor.notice && (
             <div role="status" className="glass-panel pointer-events-none absolute inset-x-0 top-3 z-10 mx-auto w-fit max-w-[90%] rounded-xl px-4 py-2 text-xs">
               {editor.notice}
@@ -716,12 +735,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
           )}
         </main>
 
-        <aside className="order-2 flex shrink-0 flex-col gap-1.5 border-t border-ink/10 bg-paper px-2 py-1.5 lg:order-none lg:w-60 lg:gap-4 lg:overflow-y-auto lg:border-s lg:border-t-0 lg:p-3">
-          <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-1 lg:gap-2">
-            <Field label={t('يمين')} value={rsb} onCommit={editor.changeRsb} />
-            <Field label={t('العرض')} value={glyph.advanceWidth} onCommit={editor.setAdvance} />
-            <Field label={t('يسار')} value={lsb} onCommit={editor.changeLsb} />
-          </div>
+        <aside className={`order-2 shrink-0 flex-col gap-1.5 border-t border-ink/10 bg-paper px-2 py-1.5 lg:order-none lg:w-60 lg:gap-4 lg:overflow-y-auto lg:border-s lg:border-t-0 lg:p-3 lg:flex ${showPreview ? 'flex' : 'hidden'}`}>
+          <div className="hidden flex-col gap-2 lg:flex">{fields}</div>
           <div className={showPreview ? '' : 'hidden lg:block'}>
           <GlyphPreview project={project} glyphs={viewGlyphs} glyph={viewGlyphs.find((g) => g.id === glyph.id) ?? glyph} />
           </div>
