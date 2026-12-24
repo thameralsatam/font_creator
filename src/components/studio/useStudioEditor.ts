@@ -1254,9 +1254,16 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
   const centerGlyph = () => applySnapshot(centerInAdvance(work.current, metricsRef.current, lockedNow()));
 
   /* ---------- تبديل المحرف ---------- */
+  // تاريخ التراجع يبقى لكل محرف ما دام المحرر مفتوحاً، ويُهمَل إن تغيّر المحرف من خارجه
+  const kept = useRef(new Map<string, { snap: Snapshot; past: Snapshot[]; future: Snapshot[] }>());
+  const shown = useRef<{ id: string; snap: Snapshot }>({ id: glyph.id, snap: work.current });
   useEffect(() => {
-    past.current = [];
-    future.current = [];
+    const left = shown.current;
+    if (left.id !== glyph.id) kept.current.set(left.id, { snap: left.snap, past: past.current, future: future.current });
+    const back = kept.current.get(glyph.id);
+    const same = back && back.snap.contours === glyph.contours && back.snap.advanceWidth === glyph.advanceWidth;
+    past.current = same ? back.past : [];
+    future.current = same ? back.future : [];
     lastKey.current = null;
     gesture.current = { kind: 'none' };
     penRef.current = null;
@@ -1268,9 +1275,12 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     setMarquee(null);
     setSnapMark(null);
     setHover(null);
-    setCounts({ past: 0, future: 0 });
+    syncCounts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [glyph.id]);
+  useEffect(() => {
+    shown.current = { id: glyph.id, snap: work.current };
+  });
 
   /* ---------- لوحة المفاتيح ---------- */
   const latest = useRef({

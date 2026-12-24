@@ -20,7 +20,6 @@ import { GlyphThumb } from './GlyphThumb';
 import { CopyGlyphsModal } from './CopyGlyphsModal';
 import { GlyphEditModal } from './GlyphEditModal';
 import { PresetModal } from './PresetModal';
-import { HelpBook } from './help/HelpBook';
 import { Button } from './ui/Button';
 import { Dropdown, MenuDivider, MenuItem } from './ui/Dropdown';
 import { DeriveModal } from './DeriveModal';
@@ -100,7 +99,6 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
     });
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
-  const [showHelp, setShowHelp] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showPreset, setShowPreset] = useState(false);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
@@ -313,7 +311,6 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
                 <MenuItem label={t('تصدير كل المحارف')} icon={<Download className={icon} />} onClick={run(exportAllSvg)} />
                 {notReadyIds.length > 0 && <MenuItem label={t('حذف المحارف الفارغة')} icon={<Eraser className={icon} />} hint={String(notReadyIds.length)} onClick={run(() => setConfirmEmpty(true))} />}
                 <MenuDivider />
-                <MenuItem label={t('كتاب التعليمات')} onClick={run(() => setShowHelp(true))} />
               </>
             );
           }}
@@ -504,8 +501,6 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
           <Button variant="quiet" onClick={stopSelecting}>{t('إنهاء')}</Button>
         </div>
       )}
-
-      {showHelp && <HelpBook onClose={() => setShowHelp(false)} />}
 
       {showCopy && (
         <CopyGlyphsModal

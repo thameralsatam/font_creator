@@ -14,7 +14,6 @@ const d: Dict = {
   'أُضيف {n} مشروع من النسخة (كنسخ جديدة، ولم يُستبدل شيء).': '{n} Projekt(e) aus der Sicherung hinzugefügt (als neue Kopien, nichts wurde ersetzt).',
   'أُضيف {n}': '{n} hinzugefügt',
   'إجراءات المشروع': 'Projektaktionen',
-  'إضافة محرف': 'Glyphe hinzufügen',
   'إعادة التحميل': 'Neu laden',
   'إلغاء': 'Abbrechen',
   'إنشاء مشروع خط جديد': 'Neues Schriftprojekt erstellen',
@@ -102,7 +101,6 @@ const d: Dict = {
   'طلب الحماية': 'Schutz anfordern',
   'عرض المزيد ({n})': 'Mehr anzeigen ({n})',
   'قريباً': 'Demnächst',
-  'كتاب التعليمات': 'Handbuch',
   'كل المقاييس يجب أن تكون أعداداً صحيحة.': 'Alle Metriken müssen ganze Zahlen sein.',
   'كل بيانات الموقع': 'Alle Websitedaten',
   'لا توجد محارف صالحة في هذا الخط.': 'Diese Schrift enthält keine gültigen Glyphen.',
@@ -172,9 +170,5 @@ const d: Dict = {
   'العرض': 'Breite',
   'بين هذين الحرفين': 'Zwischen diesen beiden',
   'المسافة': 'Abstand',
-  'عرض المحرف وعارضاه، ونقاط الارتكاز.': 'Breite und Seitenlager der Glyphe sowie Ankerpunkte.',
-  'قسم «المسافات»: اكتب نصاً ثم اضغط حرفاً فيه. تضبط فراغ يمينه ويساره، والمسافة بينه وبين الحرف الذي يليه. السالب يقرّب.': 'Bereich „Abstände“: Text eingeben und auf einen Buchstaben tippen. Du stellst die Vorbreite rechts und links sowie den Abstand zum folgenden Buchstaben ein. Negativ rückt näher.',
-  'من قسم «الخط» افتح «إزاحة الحروف اللاحقة»: اختر محرفاً بالشكل الذي يكون عليه في الكلمة (مثل الحاء في الوسط)، وعدد الحروف المتأثرة بعده، وقيمة الإزاحة الرأسية (السالب ينزل). كل حرف يأتي بعده في الكلمة نفسها يُزاح بتلك القيمة، وتتوقف الإزاحة عند الفراغ أو علامة الترقيم. إن تعدّد المحرِّكون حكم أقربهم ولا تتراكم الإزاحات. تُكتب في الخط ضمن ميزة dist، وتتبع علامات التشكيل حروفها إن كان لها نقاط ارتكاز. المدى الأقصى اثنا عشر حرفاً بعد المحرِّك. وتعمل أيضاً على الخط المستورد: تُلحق بجدول التموضع الأصلي دون تغيير ما فيه، لكن علامات التشكيل المربوطة أصلاً في الخط تبقى على ارتفاعها.': 'Im Bereich „Schrift“ „Versatz der folgenden Buchstaben“ öffnen: Wähle die Glyphe in der Form, die sie im Wort hat (z. B. Hah in der Mitte), die Anzahl der betroffenen Folgebuchstaben und den senkrechten Versatz (negativ = tiefer). Alle folgenden Buchstaben desselben Wortes werden verschoben; bei Leerzeichen oder Satzzeichen endet der Versatz. Bei mehreren Auslösern gilt der nächste, Versätze addieren sich nicht. Er wird im Merkmal dist in die Schrift geschrieben; Vokalzeichen folgen ihren Buchstaben, wenn diese Ankerpunkte haben. Maximal zwölf Buchstaben. Funktioniert auch bei importierten Schriften: Die Regeln werden an die ursprüngliche Positionierungstabelle angehängt, bereits dort verankerte Vokalzeichen bleiben jedoch auf ihrer Höhe.',
-  'قسم «الخط» ثم «التشكيل ووصل الحروف»: نظرة عامة، وتبويب لكل ميزة بقواعدها وحالة رسم كل شكل، وتبويب الناقص يضيف الأشكال الناقصة بضغطة، وتبويب الكود فيه صندوقان: القواعد المولّدة من أسماء المحارف (مطوية، وفيها زر نسخ ونقل للتعديل)، وصندوق قواعدك الذي تكتب فيه بنفسك.': 'Bereich „Schrift“, dann „Vokalzeichen und Verbindungen“: Übersicht, ein Reiter je Merkmal mit Regeln und Zeichenstand jeder Form; der Reiter „Fehlend“ ergänzt fehlende Formen mit einem Klick; der Reiter „Code“ hat zwei Felder: die aus den Glyphennamen erzeugten Regeln (eingeklappt, kopier- und übernehmbar) und deine eigenen Regeln.',
 };
 export default d;

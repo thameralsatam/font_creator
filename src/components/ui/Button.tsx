@@ -1,5 +1,4 @@
 import React from 'react';
-import { useHelp } from '../help/HelpContext';
 import { t } from '../../i18n';
 
 /*
@@ -20,8 +19,6 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: boolean;
   active?: boolean;
   soon?: boolean;
-  /** معرّف الشرح في وضع التعليمات: الضغط يشرح الزر بدل أن ينفّذ. */
-  helpId?: string;
 }
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
@@ -36,14 +33,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       disabled,
       type = 'button',
       children,
-      helpId,
       onClick,
       ...rest
     },
     ref
   ) => {
-    const help = useHelp();
-    const helping = help.on && !!helpId;
     const classes = [
       'btn',
       `btn-${variant}`,
@@ -60,8 +54,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         type={type}
         className={classes}
-        disabled={(disabled && !helping) || (soon && !helping)}
-        onClick={helping ? () => help.show(helpId!) : onClick}
+        disabled={disabled || soon}
+        onClick={onClick}
         aria-pressed={active}
         title={soon ? (title ? `${title} ${t('(قريباً)')}` : t('قريباً')) : title}
         {...rest}

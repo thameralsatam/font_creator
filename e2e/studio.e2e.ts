@@ -92,7 +92,7 @@ test('أداة الأشكال: مستطيل ودائرة (Shift) بالسحب، 
   // U يفتح المستطيل
   await page.getByRole('button', { name: /^قلم/ }).click();
   await page.keyboard.press('u');
-  await drag(at(0.2, 0.3), at(0.45, 0.6));
+  await drag(at(0.2, 0.3), at(0.45, 0.45));
   // U ثانية تبدّل إلى البيضوي؛ Shift يجعل الشكل دائرة رغم سحب غير مربع
   await page.keyboard.press('u');
   await drag(at(0.55, 0.3), at(0.85, 0.45), true);
@@ -226,6 +226,24 @@ test('على الهاتف: أقسام الأسفل تبقى ظاهرة في أس
   await page.waitForTimeout(500);
   assert.ok((await page.evaluate(() => window.scrollY)) > 0);
   assert.equal(await bottom(), 700);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('المحرر: التنقل بالسابق والتالي، والتراجع يبقى لكل حرف', async () => {
+  const { page, context, errors } = await freshPage();
+  await createProject(page);
+  await addGlyph(page, 'ا', 'alef', 'U+0627');
+  await addGlyph(page, 'ب', 'beh', 'U+0628');
+  await openGlyph(page, 'beh');
+  await drawPolygon(page, [[0.3, 0.4], [0.6, 0.4], [0.45, 0.6]]);
+  const undo = page.getByRole('button', { name: /^تراجع/ });
+  await page.getByRole('button', { name: 'الحرف السابق' }).click();
+  await page.getByLabel('لوحة رسم المحرف alef').waitFor();
+  assert.equal(await undo.isDisabled(), true);
+  await page.getByRole('button', { name: 'الحرف التالي' }).click();
+  await page.getByLabel(/^لوحة رسم المحرف beh/).waitFor();
+  assert.equal(await undo.isDisabled(), false);
   assert.deepEqual(errors, []);
   await context.close();
 });
