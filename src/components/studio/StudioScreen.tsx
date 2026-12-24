@@ -343,8 +343,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-paper">
-      <header className="flex shrink-0 items-center gap-1 border-b border-ink/10 bg-surface px-2 py-1.5">
+    <div className="fixed inset-0 z-40 flex flex-col gap-2 bg-paper-deep p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <header className="flex shrink-0 items-center gap-1 rounded-2xl border border-ink/10 bg-surface px-1.5 py-1 shadow-md">
         <Button variant="quiet" icon title={t('الرجوع إلى المشروع')} onClick={onBack}>
           <BackIcon className={icon} />
         </Button>
@@ -390,8 +390,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <aside className={`hidden w-52 shrink-0 flex-col overflow-hidden border-e border-ink/10 ${showList ? 'lg:flex' : ''}`}>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 lg:flex-row">
+        <aside className={`hidden w-52 shrink-0 flex-col overflow-hidden rounded-2xl border border-ink/10 bg-surface shadow-md ${showList ? 'lg:flex' : ''}`}>
           <VirtualGrid items={ordered} columns={2} rowHeight={80} focusIndex={glyphIndex} className="min-h-0 flex-1 p-2">
             {(g) => (
               <button
@@ -411,7 +411,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
         </aside>
 
         <nav
-          className="tool-bar order-3 flex shrink-0 items-center justify-between border-t border-ink/10 bg-surface px-1 pb-[max(0.375rem,env(safe-area-inset-bottom))] pt-1.5 lg:order-none lg:flex-col lg:justify-start lg:gap-1 lg:border-e lg:border-t-0 lg:p-1.5"
+          className="tool-bar order-3 flex shrink-0 items-center justify-between rounded-2xl border border-ink/10 bg-surface p-1 shadow-md lg:order-none lg:flex-col lg:justify-start lg:gap-1 lg:p-1.5"
           aria-label={t('الأدوات')}
         >
           {TOOLS.map(({ id, label, key, Icon }) => (
@@ -630,7 +630,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
           </Dropdown>
         </nav>
 
-        <main className="relative order-1 min-h-0 min-w-0 flex-1 overflow-hidden bg-canvas lg:order-none">
+        <main className="relative order-1 min-h-0 min-w-0 flex-1 overflow-hidden rounded-2xl border border-ink/10 bg-canvas lg:order-none">
           <StudioCanvas
             glyph={glyph}
             metrics={metrics}
@@ -738,7 +738,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
           )}
         </main>
 
-        <aside className={`order-2 shrink-0 flex-col gap-1.5 border-t border-ink/10 bg-paper px-2 py-1.5 lg:order-none lg:w-60 lg:gap-4 lg:overflow-y-auto lg:border-s lg:border-t-0 lg:p-3 lg:flex ${showPreview ? 'flex' : 'hidden'}`}>
+        <aside className={`order-2 shrink-0 flex-col gap-1.5 rounded-2xl border border-ink/10 bg-surface px-2 py-1.5 shadow-md lg:order-none lg:flex lg:w-60 lg:gap-4 lg:overflow-y-auto lg:p-3 ${showPreview ? 'flex' : 'hidden'}`}>
           <div className="hidden flex-col gap-2 lg:flex">{fields}</div>
           <div className={showPreview ? '' : 'hidden lg:block'}>
           <GlyphPreview project={project} glyphs={viewGlyphs} glyph={viewGlyphs.find((g) => g.id === glyph.id) ?? glyph} />
