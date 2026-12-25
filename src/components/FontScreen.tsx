@@ -224,10 +224,13 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
   const q = query.trim().toLowerCase();
   const list: Slot[] = useMemo(() => {
     if (!q) return place.tab === 'others' ? others : sections[place.tab];
-    return glyphs
-      .filter((g) => g.name.toLowerCase().includes(q) || g.char.toLowerCase() === q || g.unicode.toLowerCase().includes(q))
-      .map((g) => ({ data: g, glyph: g }));
-  }, [q, place.tab, sections, others, glyphs]);
+    // البحث في كل الخانات ولو فارغة، وبأي شكل من أشكال الحرف
+    const hit = (g: { name: string; char: string; unicode: string }) =>
+      g.name.toLowerCase().includes(q) || g.char.toLowerCase() === q || g.unicode.toLowerCase().includes(q);
+    return [...sections.arabic, ...sections.latin, ...sections.digits, ...sections.symbols, ...others].filter((slot) =>
+      (slot.forms ?? [slot]).some((f) => hit(f.data) || (!!f.glyph && hit(f.glyph)))
+    );
+  }, [q, place.tab, sections, others]);
   const shown = list.slice(0, limit);
   // «لا» و«الله» ونحوها: إن كانت خانتها فارغة في خط مستورد يركّبها بميزاته، تُعرض كما تظهر عند الكتابة
   const made = (data: { unicode?: string }, g?: Glyph) =>
@@ -400,6 +403,8 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
           <div className="grid grid-cols-5 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(4.25rem,1fr))] sm:gap-3">
             {shown.map((s) => {
               const on = selecting ? !!s.glyph && picked.has(s.glyph.id) : !!current && slotKey(current) === slotKey(s);
+              // الحرف المرسوم بأي شكل يظهر مرسوماً ولو لم يُرسم منفصلاً
+              const face = drawn(s.glyph) ? s.glyph : s.forms?.find((f) => drawn(f.glyph))?.glyph;
               return (
                 <button
                   key={slotKey(s)}
@@ -409,10 +414,10 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
                   aria-pressed={on}
                   disabled={selecting && !s.glyph}
                   onClick={() => press(s)}
-                  className={`flex aspect-square flex-col items-center justify-center overflow-hidden rounded-2xl transition-colors ${on ? 'bg-sand ring-2 ring-ink' : drawn(s.glyph) || (live && made(s.data, s.glyph)) ? 'bg-surface shadow-sm' : 'bg-ink/[0.04] hover:bg-ink/[0.08]'} disabled:opacity-40`}
+                  className={`flex aspect-square flex-col items-center justify-center overflow-hidden rounded-2xl transition-colors ${on ? 'bg-sand ring-2 ring-ink' : face || (live && made(s.data, s.glyph)) ? 'bg-surface shadow-sm' : 'bg-ink/[0.04] hover:bg-ink/[0.08]'} disabled:opacity-40`}
                 >
-                  {drawn(s.glyph) ? (
-                    <GlyphThumb glyph={s.glyph!} metrics={metrics} showGrid={false} className="h-full w-full p-1" />
+                  {face ? (
+                    <GlyphThumb glyph={face} metrics={metrics} showGrid={false} className="h-full w-full p-1" />
                   ) : live && made(s.data, s.glyph) ? (
                     <span data-testid="made-by-font" className="text-2xl leading-none" style={{ fontFamily: live }}>{made(s.data, s.glyph)}</span>
                   ) : (

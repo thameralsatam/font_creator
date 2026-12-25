@@ -347,6 +347,9 @@ const StudioInner: React.FC<StudioScreenProps> = ({
     </>
   );
 
+  // أشكال الحرف الحالي، للتنقل بينها من قائمة الحروف
+  const slots = buildSections(project.glyphs).sections.arabic;
+  const forms = slots.find((s) => s.forms?.some((f) => f.glyph?.id === glyph.id))?.forms;
   const needs = isReady(viewGlyphs.find((g) => g.id === glyph.id) ?? glyph) ? needsOf(project, glyph) : [];
 
   return (
@@ -361,6 +364,24 @@ const StudioInner: React.FC<StudioScreenProps> = ({
           </Button>
           <Dropdown label={`${glyph.char || glyph.name} · ${FORM_LABEL[glyph.form]}`} labelOnMobile width={340} placement="bottom">
             {(close) => (
+              <>
+              {forms && (
+                <div data-testid="letter-forms" className="grid grid-cols-4 gap-1 border-b border-ink/10 p-1">
+                  {forms.map((f) => (
+                    <Button
+                      key={f.form}
+                      active={f.glyph?.id === glyph.id}
+                      onClick={() => {
+                        if (f.glyph) onSelectGlyph(f.glyph.id);
+                        else onCreateGlyph(f.data);
+                        close();
+                      }}
+                    >
+                      {FORM_LABEL[f.form]}
+                    </Button>
+                  ))}
+                </div>
+              )}
               <VirtualGrid items={ordered} columns={4} rowHeight={74} focusIndex={glyphIndex} className="max-h-[55vh] p-1">
                 {(g) => (
                   <button
@@ -380,6 +401,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
                   </button>
                 )}
               </VirtualGrid>
+              </>
             )}
           </Dropdown>
           <Button variant="quiet" icon title={t('الحرف التالي')} disabled={glyphIndex >= ordered.length - 1} onClick={() => onSelectGlyph(ordered[glyphIndex + 1].id)}>

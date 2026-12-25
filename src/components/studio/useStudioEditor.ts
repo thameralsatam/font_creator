@@ -21,6 +21,7 @@ import {
   deleteNodes,
   duplicateContours,
   pasteContours,
+  GRID_SIZES,
   fixDirections,
   flipHFn,
   flipVFn,
@@ -172,7 +173,16 @@ const PEN_DRAG_PX = 5;
 const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export /** حافظة المسارات داخل التطبيق، تبقى عند الانتقال بين المحارف. */
-let clipboard: { from: string; contours: Contour[] } | null = null;
+const GRID_KEY = 'font-studio-grid';
+const readPref = (key: string) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+let clipboard: { from: string; contours: Contour[]; width: number } | null = null;
 
 const MSG = {
   maxNodes: t('وصل المحرف إلى الحد الأقصى من النقاط ({n}).', { n: LIMITS.maxNodes }),
@@ -253,8 +263,17 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
   const [hover, setHoverState] = useState<HoverTarget | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [spaceHeld, setSpaceHeld] = useState(false);
-  const [gridStep, setGridStep] = useState(50);
-  const [snapGrid, setSnapGrid] = useState(true);
+  // اختيار الشبكة يبقى بين الحروف والزيارات
+  const [gridStep, setGridStep] = useState(() => {
+    const saved = Number(readPref(GRID_KEY)?.split(':')[0]);
+    return (GRID_SIZES as readonly number[]).includes(saved) ? saved : 50;
+  });
+  const [snapGrid, setSnapGrid] = useState(() => readPref(GRID_KEY)?.split(':')[1] !== 'off');
+  useEffect(() => {
+    try {
+      localStorage.setItem(GRID_KEY, `${gridStep}:${snapGrid ? 'on' : 'off'}`);
+    } catch { /* التخزين محجوب: يبقى الاختيار لهذه الزيارة */ }
+  }, [gridStep, snapGrid]);
   const settings = useRef({ gridStep, snapGrid });
   settings.current = { gridStep, snapGrid };
 
@@ -1162,7 +1181,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       flash(MSG.needSelection);
       return false;
     }
-    clipboard = { from: glyph.id, contours: JSON.parse(JSON.stringify(src)) as Contour[] };
+    clipboard = { from: glyph.id, contours: JSON.parse(JSON.stringify(src)) as Contour[], width: glyph.advanceWidth };
     return true;
   };
 
@@ -1181,7 +1200,9 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     const same = clipboard.from === glyph.id;
     const res = pasteContours(work.current.contours, clipboard.contours, same ? 40 : 0, same ? -40 : 0, metricsRef.current);
     if (!res) return flash(MSG.cannotPaste);
-    commit({ contours: res.contours });
+    // اللصق في حرف فارغ يأخذ معه عرض مصدره
+    const empty = !same && work.current.contours.length === 0;
+    commit({ contours: res.contours, ...(empty ? { advanceWidth: clipboard.width } : {}) });
     setSelection(res.newIds);
   };
 
