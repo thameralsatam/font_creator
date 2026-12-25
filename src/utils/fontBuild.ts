@@ -93,6 +93,9 @@ export function checkProject(raw: FontProject): BuildReport {
   );
   if (empty.length) warnings.push(t('محارف بلا رسم: {names}.', { names: list(empty.map((g) => readableName(g.name))) }));
 
+  const stray = glyphs.filter((g) => g.contours.some((c) => c.nodes.length === 1));
+  if (stray.length) warnings.push(t('نقطة وحيدة شاردة في: {names}.', { names: list(stray.map((g) => readableName(g.name))) }));
+
   const noCode = glyphs.filter((g) => parseUnicode(g.unicode) === null);
   const feats = computeFeatures(glyphs);
   const fea = projectRules(project);
@@ -225,7 +228,11 @@ export function glyphToOT(ot: OT, g: Glyph) {
 
 /** اسم ملف الخط المقترح للتصدير (مثل MyFont-Regular.otf). */
 export function fontFileName(project: FontProject): string {
-  return `${resolveInfo(project).postScriptName}.otf`;
+  const info = resolveInfo(project);
+  // اسم PostScript داخل الخط لاتيني حصراً؛ أما اسم الملف فيحمل اسم المشروع ولو كان عربياً
+  if (infoOf(project).postScriptName.trim() || !/[^\x20-\x7e]/.test(info.family)) return `${info.postScriptName}.otf`;
+  const name = `${info.family}-${info.subfamily}`.replace(/[\\/:*?"<>|\p{Cc}]/gu, '').replace(/\s+/g, '-');
+  return `${name}.otf`;
 }
 
 /**

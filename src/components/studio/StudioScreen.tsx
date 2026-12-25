@@ -353,6 +353,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   // أشكال الحرف الحالي، للتنقل بينها من قائمة الحروف
   const slots = buildSections(project.glyphs).sections.arabic;
   const forms = slots.find((s) => s.forms?.some((f) => f.glyph?.id === glyph.id))?.forms;
+  const strays = glyph.contours.filter((c) => c.nodes.length === 1).length;
   const needs = isReady(viewGlyphs.find((g) => g.id === glyph.id) ?? glyph) ? needsOf(project, glyph) : [];
 
   return (
@@ -714,6 +715,12 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </Button>
           </div>
           <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-col items-center gap-2">
+          {!editor.penContourId && strays > 0 && (
+            <div data-testid="stray-bar" className="pointer-events-auto flex items-center gap-1.5 rounded-xl bg-paper-deep px-2.5 py-1.5 text-xs shadow-md">
+              <span>{t('نقاط شاردة: {n}', { n: strays })}</span>
+              <Button onClick={() => editor.importContours(glyph.contours.filter((c) => c.nodes.length > 1), glyph.advanceWidth, true)}>{t('حذف')}</Button>
+            </div>
+          )}
           {!hasSelection && !editor.penContourId && needs.length > 0 && (
             <div data-testid="needs-bar" className="pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl bg-paper-deep px-2.5 py-1.5 text-xs shadow-md">
               <span>{t('ليعمل في الخط ارسم أيضاً:')}</span>
