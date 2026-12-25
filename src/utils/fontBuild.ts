@@ -1,4 +1,5 @@
 import type OpenType from 'opentype.js';
+import { gapText, readableName } from './needs';
 import {
   type Contour,
   type FontMetrics,
@@ -90,7 +91,7 @@ export function checkProject(raw: FontProject): BuildReport {
   const empty = glyphs.filter(
     (g) => g.contours.length === 0 && g.advanceWidth > 0 && g.name !== 'space' && parseUnicode(g.unicode) !== 0x20
   );
-  if (empty.length) warnings.push(t('محارف بلا رسم: {names}.', { names: list(empty.map((g) => g.name)) }));
+  if (empty.length) warnings.push(t('محارف بلا رسم: {names}.', { names: list(empty.map((g) => readableName(g.name))) }));
 
   const noCode = glyphs.filter((g) => parseUnicode(g.unicode) === null);
   const feats = computeFeatures(glyphs);
@@ -141,7 +142,7 @@ export function checkProject(raw: FontProject): BuildReport {
   if (original) return { errors, warnings };
   warnings.push(...exportAnchorChecks(project), ...joinEdgeChecks(project));
   if (fea.errors.length) warnings.push(t('في قواعد الأوبن تايب التي كتبتها {n} خطأ، وهذه القواعد لن تُكتب في الخط. راجعها في تبويب الكود.', { n: fea.errors.length }));
-  if (feats.gaps.length) warnings.push(t('ميزات ناقصة: {names}.', { names: list(feats.gaps.map((x) => `${x.glyph} (${x.message})`)) }));
+  if (feats.gaps.length) warnings.push(t('ميزات ناقصة: {names}.', { names: list(feats.gaps.map((x) => `${readableName(x.glyph)} (${gapText(x)})`)) }));
   if (feats.mismatches.length) warnings.push(t('شكل المحرف لا يطابق لاحقة اسمه: {names}.', { names: list(feats.mismatches) }));
   return { errors, warnings };
 }

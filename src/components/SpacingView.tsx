@@ -7,6 +7,7 @@ import { boundsOf, setLsb, setRsb, type Snapshot } from '../utils/pathEdit';
 import { resolveAll, resolveGlyph } from '../utils/composites';
 import { glyphFillPath } from '../utils/pathGeometry';
 import { shapeLine } from '../utils/shapeLine';
+import { needsOf } from '../utils/needs';
 import { uid } from '../utils/fontLogic';
 import { Button } from './ui/Button';
 
@@ -54,13 +55,15 @@ export const SpacingView: React.FC<{
   const glyphs = useMemo(() => resolveAll(project), [project.glyphs]);
   const kerning = project.kerning ?? [];
   const live = useLiveFont(project, !!project.source?.useOriginal);
-  const line = useMemo(() => shapeLine(text, glyphs, project.kerning), [text, glyphs, project.kerning]);
+  const line = useMemo(() => shapeLine(text, glyphs, project.kerning, m.upm / 4), [text, glyphs, project.kerning, m.upm]);
+  // ما يظهر في السطر هنا لكنه لن يعمل في الملف المصدَّر حتى يُرسم أصله
+  const needs = useMemo(() => [...new Set(line.items.flatMap((i) => needsOf(project, i.glyph).map((n) => n.label)))], [line, project]);
   const [picked, setPicked] = useState(0);
 
   const ordered = useMemo(() => [...line.items].sort((a, b) => a.order - b.order), [line]);
   const at = Math.min(picked, ordered.length - 1);
   const current = ordered[at];
-  const next = ordered[at + 1];
+  const next = ordered[at + 1]?.spaced ? undefined : ordered[at + 1];
   const glyph = current?.glyph;
   const source = glyph ? project.glyphs.find((g) => g.id === glyph.id) : undefined;
   const bounds = glyph ? boundsOf(glyph.contours) : null;
@@ -136,6 +139,11 @@ export const SpacingView: React.FC<{
               {text}
             </p>
           </div>
+        )}
+        {needs.length > 0 && (
+          <p role="alert" className="rounded-2xl bg-sand/40 px-3 py-2 text-xs">
+            {t('لن يعمل في الخط المصدَّر حتى ترسم: {list}', { list: needs.join(t('، ')) })}
+          </p>
         )}
         {line.missing.length > 0 && <p className="text-xs text-ink-soft">{t('غير موجود في الخط: {list}', { list: line.missing.join(' ') })}</p>}
       </div>

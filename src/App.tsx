@@ -191,6 +191,7 @@ export default function App() {
           project={activeProject}
           glyph={activeGlyph}
           onSelectGlyph={setSelectedGlyphId}
+          onCreateGlyph={(data) => setSelectedGlyphId(store.addGlyph(activeProject.id, data).id)}
           onUpdateGlyph={(updater) => store.updateGlyph(activeProject.id, activeGlyph.id, updater)}
           onUpdateProject={(patch) => store.updateProject(activeProject.id, patch)}
           onBack={() => setView('overview')}

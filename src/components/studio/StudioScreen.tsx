@@ -44,7 +44,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { isRtl, t } from '../../i18n';
-import { type AnchorPoint, type Guide, type FontMetrics, type FontProject, type Glyph } from '../../types/font';
+import { type AnchorPoint, type Guide, type FontMetrics, type FontProject, type Glyph, type NewGlyphData } from '../../types/font';
 import { uid } from '../../utils/fontLogic';
 import { ANCHOR_LABEL } from '../../utils/labels';
 import { DrawingAids, findGlyph, type Neighbors, type Trace } from './DrawingAids';
@@ -59,6 +59,8 @@ import { Dropdown, MenuDivider, MenuItem, MenuLabel } from '../ui/Dropdown';
 import { GlyphThumb } from '../GlyphThumb';
 import { ComponentsMenu } from './ComponentsMenu';
 import { GlyphPreview } from './GlyphPreview';
+import { isReady } from '../../utils/glyphLogic';
+import { needsOf } from '../../utils/needs';
 import { buildSections } from '../../utils/slots';
 import { StudioCanvas, type ViewOptions } from './StudioCanvas';
 import { useStudioEditor, type SelectMode, type ToolId } from './useStudioEditor';
@@ -68,6 +70,8 @@ interface StudioScreenProps {
   project: FontProject;
   glyph: Glyph;
   onSelectGlyph: (glyphId: string) => void;
+  /** ينشئ محرف خانة فارغة ويفتحه. */
+  onCreateGlyph: (data: NewGlyphData) => void;
   onUpdateGlyph: (updater: (g: Glyph) => Glyph) => void;
   onUpdateProject: (patch: Partial<FontProject>) => void;
   onBack: () => void;
@@ -205,6 +209,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   project,
   glyph,
   onSelectGlyph,
+  onCreateGlyph,
   onUpdateGlyph,
   onBack,
 }) => {
@@ -341,6 +346,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
       <Field label={t('يسار')} value={lsb} onCommit={editor.changeLsb} />
     </>
   );
+
+  const needs = isReady(viewGlyphs.find((g) => g.id === glyph.id) ?? glyph) ? needsOf(project, glyph) : [];
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col gap-2 bg-paper-deep p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -685,6 +692,16 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </Button>
           </div>
           <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-col items-center gap-2">
+          {!hasSelection && !editor.penContourId && needs.length > 0 && (
+            <div data-testid="needs-bar" className="pointer-events-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-1.5 rounded-xl bg-paper-deep px-2.5 py-1.5 text-xs shadow-md">
+              <span>{t('ليعمل في الخط ارسم أيضاً:')}</span>
+              {needs.map((n) => (
+                <Button key={n.name} onClick={() => (n.glyph ? onSelectGlyph(n.glyph.id) : onCreateGlyph(n.data))}>
+                  {n.label}
+                </Button>
+              ))}
+            </div>
+          )}
           {hasSelection && (
             <div data-testid="selection-bar" className="menu-mark pointer-events-auto flex w-fit items-center gap-1 rounded-xl bg-paper-deep px-1 shadow-md">
               <div dir="ltr" className="flex">
