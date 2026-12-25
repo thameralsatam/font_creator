@@ -434,7 +434,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
           )}
         </div>
 
-        {current && part && !selecting && (
+        {current && part && !selecting ? (
           <aside data-testid="slot-panel" className="sticky bottom-16 z-20 flex flex-col gap-2 rounded-2xl border border-ink/20 bg-paper-deep p-2.5 shadow-lg sm:bottom-3 lg:top-3 lg:bottom-auto lg:w-72 lg:shrink-0">
             <div className="flex items-center gap-2">
               <span className="font-heading text-3xl lg:text-6xl">{current.data.char}</span>
@@ -494,6 +494,9 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
               </div>
             )}
           </aside>
+        ) : (
+          // يحجز مكان اللوحة على الحاسوب حتى لا تنزاح الشبكة عند فتحها
+          <div aria-hidden className="hidden lg:block lg:w-72 lg:shrink-0" />
         )}
       </div>
 
