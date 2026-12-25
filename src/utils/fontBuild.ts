@@ -918,13 +918,13 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
     }
     if (tables.GSUB || tables.GPOS) {
       project.source = { slots, tables, useOriginal: true };
-      notes.push(t('حُفظت جداول الصياغة الأصلية كما هي (الأشكال السياقية، التشكيل، التقارب) وستُكتب في الخط عند التصدير بلا فقد. يمكنك إيقافها من نافذة ميزات الأوبن تايب.'));
+      notes.push(t('حُفظت جداول الصياغة الأصلية كما هي (الأشكال السياقية، التشكيل، التقارب) وستُكتب في الخط عند التصدير بلا فقد. يمكنك إيقافها من صفحة «التشكيل ووصل الحروف».'));
     }
   }
   const fea = readFontRules(font, nameByIndex, glyphs);
   if (fea.count > 0) {
     project.customFea = fea.text;
-    notes.push(t('استُوردت {n} قاعدة من الخط إلى صندوق «قواعدك» في ميزات الأوبن تايب.', { n: fea.count }));
+    notes.push(t('استُوردت {n} قاعدة من الخط إلى صندوق «قواعدك» في صفحة «التشكيل ووصل الحروف».', { n: fea.count }));
   } else {
     notes.push(t('لم أجد في الخط قواعد تبديل أو دمج قابلة للاستيراد.'));
   }

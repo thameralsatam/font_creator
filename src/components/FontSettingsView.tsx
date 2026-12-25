@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Download } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { isRtl, t } from '../i18n';
 import { type FontMetrics, type FontProject, type NewGlyphData } from '../types/font';
 import { checkProject } from '../utils/fontBuild';
@@ -9,10 +9,11 @@ import { MetricsModal } from './MetricsModal';
 import { FeaturesModal } from './FeaturesModal';
 import { CascadeModal } from './CascadeModal';
 import { FontPreview } from './FontTestPanel';
+import { ExportPage } from './ExportPage';
 import { Button } from './ui/Button';
 import { ModalEmbed } from './ui/Modal';
 
-export type SettingsPage = 'home' | 'info' | 'metrics' | 'features' | 'cascade' | 'preview';
+export type SettingsPage = 'home' | 'info' | 'metrics' | 'features' | 'cascade' | 'preview' | 'export';
 
 interface Props {
   project: FontProject;
@@ -21,13 +22,14 @@ interface Props {
   onUpdateInfo: (patch: InfoPatch) => void;
   onAddGlyphs: (items: NewGlyphData[]) => void;
   onOpenGlyph: (id: string) => void;
-  onExport: () => void;
+  page: SettingsPage;
+  onPage: (page: SettingsPage) => void;
 }
 
 const Back = isRtl() ? ArrowRight : ArrowLeft;
 const Next = isRtl() ? ChevronLeft : ChevronRight;
 
-const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, onExport, open }) => {
+const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, open }) => {
   const report = useMemo(() => checkProject(project), [project]);
   const issues = [...report.errors, ...report.warnings];
   const rows: Array<{ id: SettingsPage; label: string; value?: string }> = [
@@ -63,11 +65,6 @@ const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, 
           </ul>
         )}
       </section>
-
-      <Button variant="primary" className="h-14 justify-center text-base" onClick={onExport}>
-        <Download className="h-4 w-4 stroke-[1.5]" />
-        <span>{t('تصدير الخط')}</span>
-      </Button>
     </div>
   );
 };
@@ -75,9 +72,9 @@ const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, 
 /** قسم «الخط»: قائمة ثابتة، وكل بند يفتح صفحته في المكان نفسه. */
 export const FontSettingsView: React.FC<Props> = (props) => {
   const { project } = props;
-  const [page, setPage] = useState<SettingsPage>('home');
-  const home = () => setPage('home');
-  if (page === 'home') return <Home {...props} open={setPage} />;
+  const { page, onPage } = props;
+  const home = () => onPage('home');
+  if (page === 'home') return <Home {...props} open={onPage} />;
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-3">
@@ -99,6 +96,7 @@ export const FontSettingsView: React.FC<Props> = (props) => {
               onClose={home}
             />
           )}
+          {page === 'export' && <ExportPage project={project} />}
           {page === 'cascade' && <CascadeModal project={project} onSave={(cascades) => props.onUpdateProject({ cascades })} onClose={home} />}
           {page === 'preview' && <FontPreview project={project} auto initialText="الخط العربي جميل" /* i18n-keep */ />}
         </ModalEmbed>

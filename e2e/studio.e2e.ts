@@ -205,7 +205,7 @@ test('الأقسام الثلاثة: ضبط مسافة بين حرفين يبق�
   await page.getByText('الأزواج المضبوطة (1)').waitFor();
   await page.getByRole('button', { name: 'الخط', exact: true }).click();
   await page.getByRole('button', { name: /^المقاييس/ }).click();
-  await page.getByRole('button', { name: 'حفظ المقاييس' }).click();
+  await page.getByRole('button', { name: 'حفظ', exact: true }).click();
   await page.getByText('فحص الخط').waitFor();
   assert.deepEqual(errors, []);
   await context.close();

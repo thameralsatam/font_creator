@@ -13,7 +13,7 @@ import {
   type FeatureTag,
 } from '../utils/features';
 import { isReady } from '../utils/glyphLogic';
-import { base64ToBytes, featureTags, lookupTypes } from '../utils/gpos';
+import { base64ToBytes, featureTags } from '../utils/gpos';
 import { GlyphThumb } from './GlyphThumb';
 import { isRtl, t, tx } from '../i18n';
 import { Button } from './ui/Button';
@@ -28,39 +28,24 @@ interface FeaturesModalProps {
   onClose: () => void;
 }
 
-type Tab = 'overview' | FeatureTag | 'missing' | 'code';
+type Tab = FeatureTag | 'missing' | 'code';
 
-const TAB_LABEL: Record<'overview' | 'missing' | 'code', string> = {
-  overview: t('نظرة عامة'),
+const TAB_LABEL: Record<'missing' | 'code', string> = {
   missing: t('الناقص'),
   code: t('الكود'),
 };
 
-const GSUB_KIND: Record<number, string> = { 1: t('تبديل مفرد'), 2: t('تبديل متعدد'), 3: t('بدائل'), 4: t('ترابط'), 5: t('سياقي'), 6: t('سياقي متسلسل'), 7: t('امتداد'), 8: t('عكسي') };
-const GPOS_KIND: Record<number, string> = { 1: t('مفرد'), 2: t('أزواج'), 3: t('اتصال'), 4: t('تشكيل على حرف'), 5: t('تشكيل على ترابط'), 6: t('تشكيل على تشكيل'), 7: t('سياقي'), 8: t('سياقي متسلسل'), 9: t('امتداد') };
-
-function kinds(types: number[], names: Record<number, string>): string {
-  const c = new Map<number, number>();
-  types.forEach((ty) => c.set(ty, (c.get(ty) ?? 0) + 1));
-  return [...c.entries()].map(([ty, n]) => `${names[ty] ?? t('نوع {n}', { n: ty })} (${n})`).join(isRtl() ? '، ' : ', ');
-}
-
 function summarizeOriginal(tables: { GSUB?: string; GPOS?: string }) {
   const g = tables.GSUB ? base64ToBytes(tables.GSUB) : null;
   const p = tables.GPOS ? base64ToBytes(tables.GPOS) : null;
-  return {
-    gsub: g ? featureTags(g) : [],
-    gpos: p ? featureTags(p) : [],
-    gsubKinds: g ? kinds(lookupTypes(g), GSUB_KIND) : '',
-    gposKinds: p ? kinds(lookupTypes(p), GPOS_KIND) : '',
-  };
+  return { gsub: g ? featureTags(g) : [], gpos: p ? featureTags(p) : [] };
 }
 
 /** مكان ميزات الأوبن تايب: ما يعمل منها، وما ينقص، وكودها، واختبارها بالخط الحقيقي. */
 export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyphs, onOpenGlyph, onSaveCustomFea, onSetOriginal, onClose }) => {
   const original = project.source?.useOriginal ?? false;
   const orig = useMemo(() => (project.source ? summarizeOriginal(project.source.tables) : null), [project.source]);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<Tab>(FEATURE_ORDER[0]);
   const report = useMemo(() => computeFeatures(project.glyphs), [project.glyphs]);
   const missing = useMemo(() => missingForms(project.glyphs), [project.glyphs]);
   const fea = useMemo(() => rulesToFea(report), [report]);
@@ -68,12 +53,12 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
   const rules = useMemo(() => projectRules(project).rules, [project]);
 
   const count = (t: FeatureTag) => rules.filter((r) => r.feature === t).length;
-  const tabs: Tab[] = ['overview', ...FEATURE_ORDER, 'missing', 'code'];
+  const tabs: Tab[] = [...FEATURE_ORDER, 'missing', 'code'];
   const label = (t: Tab) => (t in TAB_LABEL ? TAB_LABEL[t as keyof typeof TAB_LABEL] : FEATURE_INFO[t as FeatureTag].label);
 
   return (
     <Modal
-      title={t('ميزات الأوبن تايب')}
+      title={t('التشكيل ووصل الحروف')}
       subtitle={t('تُستخرج تلقائياً من أسماء المحارف وتُكتب داخل ملف الخط')}
       icon={<Sparkles className="h-4 w-4 stroke-[1.5]" />}
       size="xl"
@@ -90,48 +75,15 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
               </Button>
             </div>
             <p className="text-ink-soft">
-              {original
-                ? t('يُصدَّر الخط بجداول الصياغة التي استوردتها كما هي (الأشكال السياقية، تموضع التشكيل، التقارب بالفئات...) فلا يضيع منها شيء، ويبقى ترتيب المحارف الأصلي. تعديل الرسم والعرض يعمل كالعادة، أما القواعد والتقارب وارتكازات التشكيل التي تحرّرها هنا فلا تؤثر ما دامت مفعّلة.')
-                : t('الجداول الأصلية متوقفة: يُبنى الخط من قواعدك ومن أسماء المحارف فقط، وما لا يفهمه الموقع من قواعد الخط الأصلي (السياقية والتشكيل بأكثر من فئتين والتقارب بالفئات) لن يُكتب.')}
+              {original ? t('يُصدَّر الخط بقواعده الأصلية كما استوردته.') : t('يُبنى الخط من قواعدك ومن أسماء المحارف فقط.')}
             </p>
             <div className="flex flex-wrap gap-1.5" dir="ltr">
               {orig.gsub.map((t) => <span key={`s${t}`} className="rounded-full border border-ink/20 px-2 font-mono text-[11px]">{t}</span>)}
               {orig.gpos.map((t) => <span key={`p${t}`} className="rounded-full border border-ink/20 bg-paper px-2 font-mono text-[11px]">{t}</span>)}
             </div>
-            <p className="text-ink-soft">
-              {t('الاستبدال والترابط: {a}. الموضع: {b}.', { a: orig.gsubKinds || t('لا شيء'), b: orig.gposKinds || t('لا شيء') })}
-            </p>
           </div>
         )}
         {original ? null : (<>
-        <div className="flex flex-wrap gap-1.5">
-          {tabs.map((t) => (
-            <Button key={t} variant="quiet" active={tab === t} onClick={() => setTab(t)}>
-              {label(t)}
-              {t in FEATURE_INFO && <span className="font-mono text-[10px] text-ink-soft">{count(t as FeatureTag)}</span>}
-              {t === 'missing' && missing.length > 0 && (
-                <span className="font-mono text-[10px] text-ink-soft">{missing.length}</span>
-              )}
-            </Button>
-          ))}
-        </div>
-
-        {tab === 'overview' && (
-          <div className="space-y-3 text-sm leading-7">
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-              {FEATURE_ORDER.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTab(t)}
-                  className="glass-panel rounded-xl p-3 text-start hover:border-ink/45"
-                >
-                  <span className="block text-[11px] text-ink-soft">{FEATURE_INFO[t].label}</span>
-                  <span className="font-mono text-lg">{count(t)}</span>
-                  <span dir="ltr" className="block font-mono text-[10px] text-ink-soft">{t}</span>
-                </button>
-              ))}
-            </div>
             {(report.gaps.length > 0 || report.mismatches.length > 0) && (
               <div className="space-y-1 rounded-2xl border border-ink/20 p-3 text-xs">
                 {report.gaps.map((g) => (
@@ -148,12 +100,20 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
                 ))}
               </div>
             )}
-          </div>
-        )}
+        <div className="flex flex-wrap gap-1.5">
+          {tabs.map((t) => (
+            <Button key={t} variant="quiet" active={tab === t} onClick={() => setTab(t)}>
+              {label(t)}
+              {t in FEATURE_INFO && <span className="font-mono text-[10px] text-ink-soft">{count(t as FeatureTag)}</span>}
+              {t === 'missing' && missing.length > 0 && (
+                <span className="font-mono text-[10px] text-ink-soft">{missing.length}</span>
+              )}
+            </Button>
+          ))}
+        </div>
 
         {tab in FEATURE_INFO && (
           <div className="space-y-3">
-            <p className="text-xs leading-6 text-ink-soft">{FEATURE_INFO[tab as FeatureTag].description}</p>
             {count(tab as FeatureTag) === 0 ? (
               <p className="text-sm text-ink-soft">{t('لا توجد قواعد لهذه الميزة بعد.')}</p>
             ) : (
@@ -197,9 +157,6 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
               <p className="text-sm text-ink-soft">{t('كل أشكال الحروف الموجودة في المشروع مكتملة.')}</p>
             ) : (
               <>
-                <p className="text-xs leading-6 text-ink-soft">
-                  {t('هذه الأشكال يحتاجها كل حرف بحسب نوع اتصاله (المتصل من الجهتين يحتاج بداية ووسطاً ونهاية، والمتصل بما قبله فقط يحتاج نهاية).')}
-                </p>
                 <Button
                   variant="primary"
                   onClick={() => onAddGlyphs(missing)}

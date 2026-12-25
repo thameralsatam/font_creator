@@ -18,7 +18,7 @@ const FIELDS: Array<{ key: keyof FontMetrics; label: string }> = [
   { key: 'capHeight', label: t('ارتفاع الحروف الكبيرة') },
   { key: 'xHeight', label: t('ارتفاع الحروف الصغيرة') },
   { key: 'descender', label: t('الهابط') },
-  { key: 'upm', label: t('مقياس مربع الخط (UPM)') },
+  { key: 'upm', label: t('حجم مربع الخط') },
 ];
 
 export const MetricsModal: React.FC<MetricsModalProps> = ({ onClose, project, onSave }) => {
@@ -64,26 +64,20 @@ export const MetricsModal: React.FC<MetricsModalProps> = ({ onClose, project, on
       onClose={onClose}
     >
       <form onSubmit={submit} className="space-y-5">
-        <div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {FIELDS.map(({ key, label }) => (
-              <div key={key} className="rounded-2xl border border-ink/15 bg-sand/20 p-2.5">
-                <label htmlFor={`m-${key}`} className="block text-[11px] text-ink-soft">{label}</label>
-                <input
-                  id={`m-${key}`}
-                  inputMode="numeric"
-                  dir="ltr"
-                  value={draft[key]}
-                  onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
-                  className="mt-1 w-full border-b border-ink/30 bg-transparent py-0.5 font-mono text-xs focus:border-ink focus:outline-none"
-                />
-              </div>
-            ))}
-            <div className="rounded-2xl border border-ink/10 bg-ink/5 p-2.5">
-              <span className="block text-[11px] text-ink-soft">{t('خط الأساس')}</span>
-              <span className="mt-1 block py-0.5 font-mono text-xs text-ink-soft">{t('0 (ثابت)')}</span>
-            </div>
-          </div>
+        <div className="flex flex-col gap-2">
+          {FIELDS.map(({ key, label }) => (
+            <label key={key} htmlFor={`m-${key}`} className="flex items-center justify-between gap-3 text-sm">
+              <span>{label}</span>
+              <input
+                id={`m-${key}`}
+                inputMode="numeric"
+                dir="ltr"
+                value={draft[key]}
+                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+                className="field w-28 text-center font-mono"
+              />
+            </label>
+          ))}
         </div>
 
         {errors.length > 0 && (
@@ -101,9 +95,8 @@ export const MetricsModal: React.FC<MetricsModalProps> = ({ onClose, project, on
         )}
 
         <ModalActions>
-          <Button onClick={onClose}>{t('إلغاء')}</Button>
           <Button type="submit" variant="primary" disabled={!canSave}>
-            {t('حفظ المقاييس')}
+            {t('حفظ')}
           </Button>
         </ModalActions>
       </form>

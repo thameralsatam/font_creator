@@ -4,7 +4,6 @@ import { FontScreen } from './components/FontScreen';
 const StudioScreen = lazy(() =>
   import('./components/studio/StudioScreen').then((m) => ({ default: m.StudioScreen }))
 );
-import { ExportModal } from './components/ExportModal';
 import { SaveBanner } from './components/SaveBanner';
 import { useProjects } from './state/useProjects';
 import { Button } from './components/ui/Button';
@@ -23,7 +22,6 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [selectedGlyphId, setSelectedGlyphId] = useState<string | null>(null);
   const [view, setView] = useState<AppView>('dashboard');
-  const [isExportOpen, setIsExportOpen] = useState(false);
 
   // لا يوجد مشروع افتراضي بديل: إن لم يوجد المشروع المطلوب نبقى في القائمة
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
@@ -60,7 +58,7 @@ export default function App() {
     if (activeProjectId === projectId) {
       setActiveProjectId(null);
       setSelectedGlyphId(null);
-      setIsExportOpen(false);
+      
       setView('dashboard');
     }
   };
@@ -157,7 +155,6 @@ export default function App() {
             onSaveMetrics={handleSaveMetrics}
             onUpdateInfo={(patch) => store.updateProject(activeProject.id, patch)}
             onUpdateGlyph={(id, updater) => store.updateGlyph(activeProject.id, id, updater)}
-            onOpenExport={() => setIsExportOpen(true)}
             onAddNewGlyph={handleAddGlyph}
             onAddPreset={handleAddPreset}
             onCreateAndOpen={(data) => handleEnterStudio(store.addGlyph(activeProject.id, data).id)}
@@ -199,15 +196,6 @@ export default function App() {
           onBack={() => setView('overview')}
         />
         </Suspense>
-      )}
-
-      {/* تُركَّب النوافذ فقط عند فتحها حتى تبدأ كل مرة بقيم المشروع الحالية */}
-      {isExportOpen && activeProject && (
-        <ExportModal
-          isOpen
-          onClose={() => setIsExportOpen(false)}
-          project={activeProject}
-        />
       )}
     </div>
   );

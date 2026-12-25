@@ -13,7 +13,7 @@ import { type GlyphMeta, isReady } from '../utils/glyphLogic';
 import { type SectionId, type Slot, buildSections } from '../utils/slots';
 import { FORM_LABEL } from '../utils/labels';
 import { SpacingView } from './SpacingView';
-import { FontSettingsView } from './FontSettingsView';
+import { FontSettingsView, type SettingsPage } from './FontSettingsView';
 import { type InfoPatch } from './FontInfoModal';
 import { GlyphAddModal } from './GlyphAddModal';
 import { GlyphThumb } from './GlyphThumb';
@@ -36,7 +36,6 @@ interface FontScreenProps {
   onSaveMetrics: (updates: { metrics: FontMetrics }) => void;
   onUpdateInfo: (patch: InfoPatch) => void;
   onUpdateGlyph: (glyphId: string, updater: (g: Glyph) => Glyph) => void;
-  onOpenExport: () => void;
   onAddNewGlyph: (glyphData: NewGlyphData) => void;
   /** ينشئ محرف خانة فارغة ويفتحه في المحرر. */
   onCreateAndOpen: (glyphData: NewGlyphData) => void;
@@ -76,6 +75,8 @@ interface Place {
   view: View;
   text: string;
   tab: Tab;
+  /** الصفحة المفتوحة داخل قسم «الخط» */
+  page?: SettingsPage;
   picked: string | null;
   form: GlyphForm;
 }
@@ -86,7 +87,7 @@ const slotKey = (s: Slot) => s.glyph?.id ?? s.data.name;
 const drawn = (g?: Glyph) => !!g && g.contours.length > 0 && isReady(g);
 
 export const FontScreen: React.FC<FontScreenProps> = (props) => {
-  const { project, onBackToProjects, onEnterStudio, onOpenExport } = props;
+  const { project, onBackToProjects, onEnterStudio } = props;
   const { metrics } = project;
   // للعرض والفحص: المحارف بمساراتها الفعلية. التعديل والتراجع يعملان على المحارف الأصلية (project.glyphs)
   const glyphs = useMemo(() => resolveAll(project), [project.glyphs]);
@@ -281,7 +282,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
     <button
       type="button"
       onClick={() => {
-        go({ view });
+        go({ view, page: 'home' });
         window.scrollTo({ top: 0 });
       }}
       aria-current={place.view === view ? 'page' : undefined}
@@ -322,7 +323,13 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
           }}
         </Dropdown>
         )}
-        <Button variant="primary" onClick={onOpenExport}>
+        <Button
+          variant="primary"
+          onClick={() => {
+            go({ view: 'font', page: 'export' });
+            window.scrollTo({ top: 0 });
+          }}
+        >
           <Download className={icon} />
           <span>{t('تصدير الخط')}</span>
         </Button>
@@ -345,7 +352,8 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
           onUpdateInfo={props.onUpdateInfo}
           onAddGlyphs={props.onAddPreset}
           onOpenGlyph={(id) => onEnterStudio(id)}
-          onExport={onOpenExport}
+          page={place.page ?? 'home'}
+          onPage={(page) => go({ page })}
         />
       )}
 
