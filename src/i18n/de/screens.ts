@@ -170,5 +170,7 @@ const d: Dict = {
   'لن يعمل في الخط المصدَّر حتى ترسم: {list}': 'Funktioniert in der exportierten Schrift erst, wenn du zeichnest: {list}',
   'ليعمل في الخط ارسم أيضاً:': 'Damit es in der Schrift funktioniert, zeichne auch:',
   'نقاط التشكيل': 'Vokalzeichen-Ankerpunkte',
+  'نقطة وحيدة شاردة في: {names}.': 'Einzelner verirrter Punkt in: {names}.',
+  'نقاط شاردة: {n}': 'Verirrte Punkte: {n}',
 };
 export default d;

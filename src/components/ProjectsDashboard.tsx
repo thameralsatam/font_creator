@@ -160,6 +160,7 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
         <HardDrive className={icon} />
         <span>{t('النسخ الاحتياطية')}</span>
       </Button>
+      {needBackup && <p className="-mt-1 text-center text-xs text-rose-700">{t('لم تنزّل نسخة احتياطية مؤخراً')}</p>}
       {showStorage && <StorageModal projects={projects} onRestore={restore} onClose={() => setShowStorage(false)} />}
 
       {showCreate && (
