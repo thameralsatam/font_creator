@@ -13,6 +13,8 @@ export interface LineItem {
   x: number;
   /** ترتيبه في الكتابة. */
   order: number;
+  /** قبله فراغ، فلا زوج مسافة مع سابقه. */
+  spaced?: boolean;
 }
 
 export interface Line {
@@ -26,10 +28,13 @@ const MARK = /\p{Mn}/u;
 const RTL = /[\u0600-\u06FF\uFB50-\uFEFF]/u;
 const stem = (name: string) => name.replace(/\.isol$/, '');
 
-export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = []): Line {
+export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = [], space = 250): Line {
   const { sections, others } = buildSections(glyphs);
   const byChar = new Map<string, Slot>();
-  for (const s of [...sections.arabic, ...sections.latin, ...sections.digits, ...sections.symbols]) byChar.set(s.data.char, s);
+  for (const s of [...sections.arabic, ...sections.latin, ...sections.digits, ...sections.symbols]) {
+    // «لا» المتصلة تحمل الحرفين نفسيهما، فلا تحل محل المنفصلة
+    if (!s.data.name.endsWith('.fina')) byChar.set(s.data.char, s);
+  }
   for (const s of others) {
     const m = /^U\+([0-9A-F]{4,6})$/i.exec(s.glyph!.unicode);
     if (m && !byChar.has(String.fromCodePoint(parseInt(m[1], 16)))) byChar.set(String.fromCodePoint(parseInt(m[1], 16)), s);
@@ -54,9 +59,12 @@ export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = [
     // الرمز الجاهز الفارغ (يتركّب بميزات الخط) لا يحل محل الحرفين
     if (lamAlef?.glyph && (lamAlef.glyph.contours.length > 0 || lamAlef.glyph.components?.length)) {
       const final = joinsPrev ? glyphs.find((g) => g.name === `${lamAlef.glyph!.name}.fina`) : undefined;
-      run.push({ glyph: final ?? lamAlef.glyph, char: c });
-      i++;
-      continue;
+      // بعد حرف متصل لا يتركّب إلا بالشكل المتصل
+      if (!joinsPrev || final) {
+        run.push({ glyph: final ?? lamAlef.glyph, char: c });
+        i++;
+        continue;
+      }
     }
     const slot = byChar.get(c);
     const next = near(i, 1);
@@ -68,8 +76,15 @@ export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = [
 
   const missing = [...new Set(run.filter((r) => !r.glyph && r.char.trim()).map((r) => r.char))];
   const rtl = RTL.test(text);
-  // ترتيب العرض من البداية: داخل السطر العربي تبقى المقاطع اللاتينية والأرقام من اليسار إلى اليمين
-  const logical = run.flatMap((r, order) => (r.glyph ? [{ glyph: r.glyph, order, ltr: /[A-Za-z0-9\u0660-\u0669]/.test(r.char) }] : []));
+  const latin = /[A-Za-z]/;
+  // ترتيب العرض من البداية: داخل السطر العربي تبقى المقاطع اللاتينية والأرقام من اليسار إلى اليمين،
+  // والفراغ يفصل بين الأعداد (لا ينقلب ترتيبها) ويبقى داخل الجملة اللاتينية
+  const logical = run.flatMap((r, order) => {
+    const blank = /^\s$/.test(r.char);
+    if (!r.glyph && !blank) return [];
+    const ltr = blank ? latin.test(run[order - 1]?.char ?? '') && latin.test(run[order + 1]?.char ?? '') : /[A-Za-z0-9\u0660-\u0669]/.test(r.char);
+    return [{ glyph: r.glyph, blank, order, ltr }];
+  });
   const visual: typeof logical = [];
   for (let i = 0; i < logical.length; ) {
     let j = i + 1;
@@ -82,17 +97,16 @@ export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = [
   const pair = new Map(kerning.map((k) => [`${k.left} ${k.right}`, k.value]));
   const kern = (a: Glyph, b?: Glyph) => (b ? pair.get(`${a.name} ${b.name}`) ?? 0 : 0);
   const items: LineItem[] = [];
+  const after = new Set<number>(logical.filter((v, i) => !v.blank && logical[i - 1]?.blank).map((v) => v.order));
   let pen = 0;
   visual.forEach((v, i) => {
-    if (rtl) {
-      // نتقدم من اليمين إلى اليسار (إحداثيات سالبة ثم تُزاح)
-      pen -= v.glyph.advanceWidth;
-      items.push({ glyph: v.glyph, x: pen, order: v.order });
-      pen -= kern(v.glyph, visual[i + 1]?.glyph);
-    } else {
-      items.push({ glyph: v.glyph, x: pen, order: v.order });
-      pen += v.glyph.advanceWidth + kern(v.glyph, visual[i + 1]?.glyph);
-    }
+    const glyph = v.blank ? undefined : v.glyph;
+    const width = v.glyph?.advanceWidth ?? space;
+    const kv = glyph ? kern(glyph, visual[i + 1]?.blank ? undefined : visual[i + 1]?.glyph) : 0;
+    // في العربي نتقدم من اليمين إلى اليسار (إحداثيات سالبة ثم تُزاح)
+    const x = rtl ? (pen -= width) : pen;
+    if (glyph) items.push({ glyph, x, order: v.order, ...(after.has(v.order) ? { spaced: true } : {}) });
+    pen += rtl ? -kv : width + kv;
   });
   const min = Math.min(0, ...items.map((i) => i.x));
   items.forEach((i) => (i.x -= min));

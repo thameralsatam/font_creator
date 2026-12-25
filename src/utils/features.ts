@@ -128,7 +128,7 @@ export interface Rule {
 export interface FeatureReport {
   rules: Rule[];
   /** مشكلات: محرف ينقصه ما يلزم ليعمل. */
-  gaps: Array<{ glyph: string; message: string }>;
+  gaps: Array<{ glyph: string; message: string; missing?: string[]; base?: string }>;
   /** محارف شكلها المختار لا يطابق لاحقة اسمها. */
   mismatches: string[];
 }
@@ -152,7 +152,7 @@ export function computeFeatures(glyphs: Glyph[]): FeatureReport {
       const need = parts.map((p, i) => `${p}.${i === 0 ? firstForm : i === parts.length - 1 ? 'fina' : 'medi'}`);
       const missing = need.filter((n) => !names.has(n));
       if (missing.length) {
-        gaps.push({ glyph: g.name, message: t('ينقص: {list}', { list: missing.join(t('، ')) }) });
+        gaps.push({ glyph: g.name, message: t('ينقص: {list}', { list: missing.join(t('، ')) }), missing });
       } else {
         rules.push({ feature: 'rlig', kind: 'ligature', from: need, to: g.name });
       }
@@ -172,7 +172,7 @@ export function computeFeatures(glyphs: Glyph[]): FeatureReport {
       // الأشكال الأخرى (init, medi, fina) تبحث عن base أو base.isol كأصل
       const source = names.has(base) ? base : names.has(`${base}.isol`) ? `${base}.isol` : null;
       if (!source) {
-        gaps.push({ glyph: g.name, message: t('لا يوجد المحرف الأساسي {base}', { base }) });
+        gaps.push({ glyph: g.name, message: t('لا يوجد المحرف الأساسي {base}', { base }), base });
         continue;
       }
       rules.push({ feature: suffix, kind: 'single', from: [source], to: g.name });

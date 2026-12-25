@@ -167,5 +167,7 @@ const d: Dict = {
   'ميزات الخط ({n})': 'Schriftfunktionen ({n})',
   'تعذّر بناء الخط. راجع التنبيهات في صفحة التصدير.': 'Die Schrift konnte nicht gebaut werden. Siehe Hinweise auf der Exportseite.',
   'حجم مربع الخط': 'Größe des Geviertquadrats',
+  'لن يعمل في الخط المصدَّر حتى ترسم: {list}': 'Funktioniert in der exportierten Schrift erst, wenn du zeichnest: {list}',
+  'ليعمل في الخط ارسم أيضاً:': 'Damit es in der Schrift funktioniert, zeichne auch:',
 };
 export default d;
