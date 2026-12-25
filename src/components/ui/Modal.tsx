@@ -20,7 +20,7 @@ interface ModalProps {
 
 const SIZES = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-xl', xl: 'max-w-3xl', '2xl': 'max-w-5xl' } as const;
 
-/** داخل المطبخ تُعرض النوافذ كأقسام بلا إطار ولا خلفية ولا زر إغلاق خاص بها. */
+/** داخل قسم «الخط» تُعرض النوافذ كأقسام بلا إطار ولا خلفية ولا زر إغلاق خاص بها. */
 const EmbedContext = createContext(false);
 export const ModalEmbed: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <EmbedContext.Provider value>{children}</EmbedContext.Provider>
@@ -56,7 +56,6 @@ export const Modal: React.FC<ModalProps> = ({
     return (
       <section aria-labelledby={titleId}>
         <h3 id={titleId} className="text-base">{title}</h3>
-        {subtitle && <p className="mt-0.5 text-xs text-ink-soft">{subtitle}</p>}
         <div className="pt-3">{children}</div>
       </section>
     );

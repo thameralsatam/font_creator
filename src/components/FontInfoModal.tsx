@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { t } from '../i18n';
-import { AlertCircle, FileText } from 'lucide-react';
+import { AlertCircle, ChevronDown, FileText } from 'lucide-react';
 import { type FontInfo, type FontProject } from '../types/font';
 import { SUBFAMILIES, infoOf, resolveInfo, validateInfo } from '../utils/fontInfo';
 import { Button } from './ui/Button';
@@ -40,6 +40,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({ project, onSave, o
   const [designer, setDesigner] = useState(project.designer);
   const [version, setVersion] = useState(project.version);
   const [description, setDescription] = useState(project.description);
+  const [more, setMore] = useState(false);
   const [info, setInfo] = useState<FontInfo>(infoOf(project));
   const set = (k: keyof FontInfo) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setInfo((i) => ({ ...i, [k]: e.target.value }));
@@ -72,10 +73,10 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({ project, onSave, o
     >
       <form onSubmit={submit} className="space-y-5">
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field id="i-name" label={t('اسم العائلة')} hint={t('الاسم الذي يراه المستخدم في قائمة الخطوط.')}>
-            <input id="i-name" required autoFocus value={name} onChange={(e) => setName(e.target.value)} className="field" />
+          <Field id="i-name" label={t('اسم العائلة')}>
+            <input id="i-name" required value={name} onChange={(e) => setName(e.target.value)} className="field" />
           </Field>
-          <Field id="i-sub" label={t('النمط')} hint={t('مثل Regular أو Bold. للخط العادي اتركه Regular.')}>
+          <Field id="i-sub" label={t('النمط')}>
             <input
               id="i-sub"
               dir="ltr"
@@ -90,7 +91,21 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({ project, onSave, o
               ))}
             </datalist>
           </Field>
-          <Field id="i-full" label={t('الاسم الكامل')} hint={t('يُحسب تلقائياً إن تركته فارغاً.')}>
+          <Field id="i-ver" label={t('الإصدار')}>
+            <input id="i-ver" dir="ltr" value={version} onChange={(e) => setVersion(e.target.value)} className="field font-mono" />
+          </Field>
+          <Field id="i-designer" label={t('المصمم')}>
+            <input id="i-designer" value={designer} onChange={(e) => setDesigner(e.target.value)} className="field" />
+          </Field>
+        </section>
+
+        <Button variant="quiet" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+          <ChevronDown className={`h-4 w-4 stroke-[1.5] ${more ? 'rotate-180' : ''}`} />
+          <span>{t('حقول إضافية')}</span>
+        </Button>
+        {/* تبقى في الصفحة وهي مخفية حتى لا تضيع قيمها */}
+        <section className={`grid-cols-1 gap-3 sm:grid-cols-2 ${more ? 'grid' : 'hidden'}`}>
+          <Field id="i-full" label={t('الاسم الكامل')}>
             <input
               id="i-full"
               dir="ltr"
@@ -110,22 +125,13 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({ project, onSave, o
               className="field font-mono"
             />
           </Field>
-          <Field id="i-ver" label={t('الإصدار')}>
-            <input id="i-ver" dir="ltr" value={version} onChange={(e) => setVersion(e.target.value)} className="field font-mono" />
-          </Field>
-          <Field id="i-designer" label={t('المصمم')}>
-            <input id="i-designer" value={designer} onChange={(e) => setDesigner(e.target.value)} className="field" />
-          </Field>
-        </section>
-
-        <section className="grid grid-cols-1 gap-3 border-t border-ink/10 pt-4 sm:grid-cols-2">
-          <Field id="i-copy" label={t('حقوق النشر')} hint={t('مثل: © 2026 اسمك.')}>
+          <Field id="i-copy" label={t('حقوق النشر')}>
             <input id="i-copy" value={info.copyright} onChange={set('copyright')} className="field" />
           </Field>
           <Field id="i-manu" label={t('الجهة المصنِّعة')}>
             <input id="i-manu" value={info.manufacturer} onChange={set('manufacturer')} className="field" />
           </Field>
-          <Field id="i-lic" label={t('الترخيص')} hint={t('مثل: SIL Open Font License 1.1.')}>
+          <Field id="i-lic" label={t('الترخيص')}>
             <input id="i-lic" value={info.license} onChange={set('license')} className="field" />
           </Field>
           <Field id="i-licurl" label={t('رابط الترخيص')}>
@@ -153,7 +159,6 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({ project, onSave, o
         )}
 
         <ModalActions>
-          <Button onClick={onClose}>{t('إلغاء')}</Button>
           <Button type="submit" variant="primary" disabled={errors.length > 0}>{t('حفظ')}</Button>
         </ModalActions>
       </form>

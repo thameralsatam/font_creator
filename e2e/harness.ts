@@ -77,8 +77,10 @@ export async function exportFont(page: Page): Promise<Buffer> {
   await page.getByRole('button', { name: 'تصدير الخط' }).first().click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('dialog').getByRole('button', { name: 'تصدير الخط' }).click(),
+    page.getByRole('button', { name: 'تنزيل الملف' }).click(),
   ]);
   const { readFile } = await import('node:fs/promises');
-  return readFile((await download.path())!);
+  const bytes = await readFile((await download.path())!);
+  await page.getByRole('button', { name: 'الحروف', exact: true }).click();
+  return bytes;
 }

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Type } from 'lucide-react';
 import { type FontProject } from '../types/font';
 import { buildFontBuffer } from '../utils/fontBuild';
 import { featureTags, readRawTable } from '../utils/gpos';
@@ -86,7 +85,7 @@ export const FontPreview: React.FC<{ project: FontProject; auto?: boolean; initi
     .join(', ');
 
   return (
-    <div className="space-y-3 border-t border-ink/10 p-3.5 sm:p-4">
+    <div className="space-y-3 p-3.5 sm:p-4">
       <div className="flex flex-wrap gap-1.5">
         {SAMPLES.map((s) => (
           <Button key={s.label} variant="quiet" onClick={() => setText(s.text)}>
@@ -115,9 +114,9 @@ export const FontPreview: React.FC<{ project: FontProject; auto?: boolean; initi
         </Button>
       </div>
       {tags.length > 0 && (
-        <div>
-          <div className="mb-1 text-xs text-ink-soft">{t('ميزات الخط ({n}): اضغط لتفعيلها أو إيقافها في المعاينة', { n: tags.length })}</div>
-          <div className="flex flex-wrap gap-1.5">
+        <details>
+          <summary className="cursor-pointer text-xs text-ink-soft">{t('ميزات الخط ({n})', { n: tags.length })}</summary>
+          <div className="mt-2 flex flex-wrap gap-1.5">
             {tags.map((t) => (
               <Button key={t} variant="quiet" active={on[t]} title={otFeatureLabel(t)} onClick={() => setOn((o) => ({ ...o, [t]: !o[t] }))}>
                 <span className="font-mono text-[11px]" dir="ltr">{t}</span>
@@ -125,48 +124,20 @@ export const FontPreview: React.FC<{ project: FontProject; auto?: boolean; initi
               </Button>
             ))}
           </div>
-        </div>
+        </details>
       )}
       <div
         dir={ltr ? 'ltr' : 'rtl'}
         className={`min-h-24 overflow-auto rounded-2xl border border-ink/15 p-4 ${dark ? 'bg-ink text-paper' : 'bg-paper text-ink'}`}
         style={{ fontFamily: family ? `"${family}"` : undefined, fontSize: size, lineHeight: 1.7, fontFeatureSettings: settings || undefined }}
       >
-        {state === 'error' ? t('تعذّر بناء الخط. راجع التنبيهات في نافذة التصدير.') : text}
+        {state === 'error' ? t('تعذّر بناء الخط. راجع التنبيهات في صفحة التصدير.') : text}
       </div>
       {missing.length > 0 && (
         <p className="rounded-xl border border-ink/20 bg-sand/25 p-3 text-xs leading-6" role="status">
           {t('لا محرف في المشروع للأحرف: {chars}. يعرضها المتصفح بخط آخر، فلا تحكم بها على خطك.', { chars: missing.join(' ') })}
         </p>
       )}
-      <p className="text-xs leading-6 text-ink-soft">
-        {t('الحروف التي لم تُرسم تظهر فراغاً. بعد تعديل رسم أو قاعدة اضغط تحديث.')}
-      </p>
     </div>
-  );
-};
-
-/** كبسولة قابلة للطي. لا يُبنى الخط إلا عند فتحها حتى تبقى الصفحة خفيفة. */
-export const FontTestPanel: React.FC<{ project: FontProject }> = ({ project }) => {
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="capsule overflow-hidden">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-2.5 p-3.5 text-start sm:p-4"
-      >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-ink/20 bg-sand/30">
-          <Type className="h-4 w-4 stroke-[1.5]" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm">{t('اختبار الخط')}</span>
-          <span className="block truncate text-[11px] text-ink-soft">{t('اكتب نصاً وشاهده بخطك مع الميزات')}</span>
-        </span>
-        <ChevronDown className={`h-4 w-4 shrink-0 stroke-[1.5] transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && <FontPreview project={project} />}
-    </section>
   );
 };
