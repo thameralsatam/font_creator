@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { type Under } from '../../utils/markBase';
 import { type AnchorPoint, type Contour, type FontMetrics, type Glyph } from '../../types/font';
 import { type Trace } from './DrawingAids';
 import { contourToPath, glyphFillPath } from '../../utils/pathGeometry';
@@ -30,6 +31,8 @@ interface StudioCanvasProps {
   onHelp?: () => void;
   /** محرفان جاران يُرسمان باهتين، وصورة تتبع خلف الرسم. */
   neighbors?: { left: Glyph | null; right: Glyph | null };
+  /** حرف باهت تحت علامة التشكيل. */
+  under?: Under | null;
   /** مسارات المكوّنات: طبقة مقفلة تُرسم تحت مسارات المحرف ولا تُحرَّر هنا. */
   locked?: Contour[];
   /** ارتكازات موروثة من المكوّن الأول: تُرسم مقفلة بخط متقطع. */
@@ -56,6 +59,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   panMode,
   onHelp,
   neighbors,
+  under,
   locked,
   inheritedAnchors,
   trace,
@@ -307,6 +311,12 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
           />
         );
       })()}
+
+      {under && (
+        <g data-testid="mark-base" transform={`translate(${ox + under.dx * s} ${oy - under.dy * s}) scale(${s} ${-s})`} className="pointer-events-none">
+          <path d={glyphFillPath(under.glyph.contours)} fillRule="nonzero" className="fill-ink" fillOpacity="0.16" />
+        </g>
+      )}
 
       {neighbors &&
         ([

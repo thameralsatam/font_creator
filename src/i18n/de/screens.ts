@@ -169,5 +169,6 @@ const d: Dict = {
   'حجم مربع الخط': 'Größe des Geviertquadrats',
   'لن يعمل في الخط المصدَّر حتى ترسم: {list}': 'Funktioniert in der exportierten Schrift erst, wenn du zeichnest: {list}',
   'ليعمل في الخط ارسم أيضاً:': 'Damit es in der Schrift funktioniert, zeichne auch:',
+  'نقاط التشكيل': 'Vokalzeichen-Ankerpunkte',
 };
 export default d;

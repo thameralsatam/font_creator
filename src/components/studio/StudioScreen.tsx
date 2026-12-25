@@ -31,7 +31,7 @@ import {
   Pencil,
   Spline,
   Eye,
-  Type,
+  Anchor,
   PenTool,
   Redo2,
   RotateCcw,
@@ -60,6 +60,7 @@ import { GlyphThumb } from '../GlyphThumb';
 import { ComponentsMenu } from './ComponentsMenu';
 import { GlyphPreview } from './GlyphPreview';
 import { isReady } from '../../utils/glyphLogic';
+import { markBase } from '../../utils/markBase';
 import { needsOf } from '../../utils/needs';
 import { buildSections } from '../../utils/slots';
 import { StudioCanvas, type ViewOptions } from './StudioCanvas';
@@ -267,6 +268,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
     () => ({ left: findGlyph(viewGlyphs, neighbors.left), right: findGlyph(viewGlyphs, neighbors.right) }),
     [viewGlyphs, neighbors]
   );
+  // يُحسب عند فتح العلامة فقط، حتى لا يتحرك الحرف تحتها أثناء الرسم
+  const under = useMemo(() => markBase(glyph, viewGlyphs, metrics), [glyph.id]);
   const clampInt = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(n)));
   const svgInput = useRef<HTMLInputElement>(null);
 
@@ -607,13 +610,9 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             </>
           )}
           </Dropdown>
-          <Dropdown label={t('حرف')} iconOnly icon={<Type className={icon} />} width={300} placement="top">
+          <Dropdown label={t('نقاط التشكيل')} iconOnly icon={<Anchor className={icon} />} width={300} placement="top">
           {(close) => (
             <>
-              <MenuLabel>{t('العرض والعارضان (بوحدات الخط)')}</MenuLabel>
-              <NumberRow label={t('العرض الكامل')} value={glyph.advanceWidth} onCommit={editor.setAdvance} />
-              <NumberRow label={t('العارض الأيسر')} value={lsb} onCommit={editor.changeLsb} />
-              <NumberRow label={t('العارض الأيمن')} value={rsb} onCommit={editor.changeRsb} />
               <MenuItem
                 label={t('توسيط الرسم داخل العرض')}
                 disabled={!hasDrawing && !lockedContours?.length}
@@ -668,6 +667,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
             editor={editor}
             panMode={panMode}
             neighbors={neighborGlyphs}
+            under={neighbors.left || neighbors.right ? null : under}
             locked={lockedContours}
             inheritedAnchors={inherited}
             trace={trace}
