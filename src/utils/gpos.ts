@@ -1036,7 +1036,7 @@ export interface Positioning {
  */
 export function collectPositioning(project: FontProject, gidOf: (name: string) => number | undefined): Positioning {
   const pairs: PairAdjust[] = [];
-  for (const k of expandKerning(project.kerning ?? [], new Set(project.glyphs.map((g) => g.name)))) {
+  for (const k of expandKerning(project.kerning ?? [], project.glyphs)) {
     const a = gidOf(k.left);
     const b = gidOf(k.right);
     if (a !== undefined && b !== undefined && k.value !== 0) pairs.push({ first: a, second: b, value: k.value });

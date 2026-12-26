@@ -7,8 +7,8 @@ import { boundsOf, setLsb, setRsb, type Snapshot } from '../utils/pathEdit';
 import { resolveAll, resolveGlyph } from '../utils/composites';
 import { glyphFillPath } from '../utils/pathGeometry';
 import { shapeLine } from '../utils/shapeLine';
-import { needsOf, readableName } from '../utils/needs';
-import { expandKerning, similarNames } from '../utils/kernGroups';
+import { needsOf } from '../utils/needs';
+import { expandKerning, similarLetters } from '../utils/kernGroups';
 import { uid } from '../utils/fontLogic';
 import { Button } from './ui/Button';
 
@@ -70,7 +70,7 @@ export const SpacingView: React.FC<{
   const bounds = glyph ? boundsOf(glyph.contours) : null;
   const own = glyph && next ? kerning.find((k) => k.left === glyph.name && k.right === next.glyph.name) : undefined;
   // قيمة ورثها هذا الزوج من زوج مشابه
-  const inherited = !own && glyph && next ? expandKerning(kerning, new Set(glyphs.map((g) => g.name))).find((k) => k.left === glyph.name && k.right === next.glyph.name) : undefined;
+  const inherited = !own && glyph && next ? expandKerning(kerning, glyphs).find((k) => k.left === glyph.name && k.right === next.glyph.name) : undefined;
   const pair = own ?? inherited;
 
   const setSide = (fn: typeof setLsb, value: number) => {
@@ -90,8 +90,8 @@ export const SpacingView: React.FC<{
     if (own) onKerning(v === 0 && !keep ? kerning.filter((k) => k.id !== own.id) : kerning.map((k) => (k.id === own.id ? { ...k, value: v } : k)));
     else if ((v !== 0 || inherited) && kerning.length < MAX_KERN_PAIRS) onKerning([...kerning, { id: uid('kern'), left: glyph.name, right: next.glyph.name, value: v }]);
   };
-  const similar = (side: 'similarLeft' | 'similarRight', name: string) => {
-    const others = similarNames(name).slice(1);
+  const similar = (side: 'similarLeft' | 'similarRight', of: Glyph) => {
+    const others = similarLetters(of);
     if (!others.length) return null;
     // يظهر قبل ضبط أي مسافة أيضاً: تفعيله ينشئ الزوج بقيمته الحالية
     const toggle = (on: boolean) => {
@@ -106,7 +106,7 @@ export const SpacingView: React.FC<{
     return (
       <label className="flex items-center gap-2 text-xs">
         <input type="checkbox" checked={!!own?.[side]} onChange={(e) => toggle(e.target.checked)} />
-        <span>{t('ومثله: {list}', { list: others.map(readableName).join(t('، ')) })}</span>
+        <span>{t('ومثله: {list}', { list: others.join(t('، ')) })}</span>
       </label>
     );
   };
@@ -201,8 +201,8 @@ export const SpacingView: React.FC<{
             </h2>
             <Stepper label={t('المسافة')} value={pair?.value ?? 0} onChange={setKern} />
             {inherited && <p className="text-xs text-ink-soft">{t('قيمة موروثة من زوج مشابه، وتعديلها يخصّ هذين فقط.')}</p>}
-            {similar('similarLeft', glyph.name)}
-            {similar('similarRight', next.glyph.name)}
+            {similar('similarLeft', glyph)}
+            {similar('similarRight', next.glyph)}
           </section>
         )}
         {kerning.length > 0 && (

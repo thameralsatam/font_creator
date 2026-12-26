@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildFontBuffer } from './fontBuild';
 import { SKIP_PY, shape, writeTemp } from './fontCompare';
 import { createGlyph } from './fontLogic';
-import { expandKerning, similarNames } from './kernGroups';
+import { expandKerning, similarLetters } from './kernGroups';
 import { feaFromText, feaText, projectRules } from './feaParse';
 import { shapeLine } from './shapeLine';
 import { type Contour, type FontProject, type Glyph } from '../types/font';
@@ -18,13 +18,14 @@ const project = (glyphs: Glyph[], more: Partial<FontProject> = {}) =>
   ({ id: 'p', name: 'T', designer: '', version: '1.0.0', description: '', createdAt: '', updatedAt: '', metrics: { upm: 1000, ascender: 800, descender: -200, xHeight: 500, capHeight: 700 }, glyphs, ...more }) as FontProject;
 
 test('تقارب المتشابهات يسري على ما يشبه الزوج، والصريح يغلبه', () => {
-  assert.deepEqual(similarNames('reh.fina'), ['reh.fina', 'zain.fina']);
-  assert.deepEqual(similarNames('noon.init').slice(0, 2), ['noon.init', 'beh.init']);
-  assert.deepEqual(similarNames('noon'), ['noon']);
-  const pairs = [{ id: 'a', left: 'reh', right: 'alef', value: -80, similarLeft: true }, { id: 'b', left: 'zain', right: 'alef', value: 0 }];
-  const names = new Set(['reh', 'zain', 'alef']);
-  assert.equal(expandKerning(pairs, names).find((k) => k.left === 'zain')!.value, 0);
-  assert.equal(expandKerning(pairs.slice(0, 1), names).find((k) => k.left === 'zain')!.value, -80);
+  assert.deepEqual(similarLetters(g('reh.fina', 'ر', '')), ['ز']);
+  assert.ok(similarLetters(g('noon.init', 'ن', '')).includes('ب'));
+  assert.deepEqual(similarLetters(g('noon', 'ن', 'U+0646')), []);
+  // أسماء الخطوط المستوردة: u0631 وuni062F بلا حرف محفوظ
+  const glyphs = [g('u0631', 'ر', 'U+0631'), g('u0632', 'ز', 'U+0632'), g('uni062F', '', ''), g('u0630', 'ذ', 'U+0630'), g('u0632.alt', '', '')];
+  const pairs = [{ id: 'a', left: 'u0631', right: 'uni062F', value: -80, similarLeft: true, similarRight: true }, { id: 'b', left: 'u0632', right: 'uni062F', value: 0 }];
+  const got = Object.fromEntries(expandKerning(pairs, glyphs).map((k) => [`${k.left} ${k.right}`, k.value]));
+  assert.deepEqual(got, { 'u0631 uni062F': -80, 'u0632 uni062F': 0, 'u0631 u0630': -80, 'u0632 u0630': -80 });
 });
 
 test('صندوق الكود: حذف قاعدة وإضافة أخرى يبقيان، والحروف اللاحقة تضاف وحدها', () => {

@@ -583,7 +583,7 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
     const slotIds = new Set(source.slots.map((x) => x.id));
     const liveIds = new Set(project.glyphs.map((x) => x.id));
     const live = (gid: number) => gid >= source.slots.length || (source.slots[gid].id !== null && liveIds.has(source.slots[gid].id!));
-    const current = expandKerning(project.kerning ?? [], new Set(index.keys())).flatMap((k) => {
+    const current = expandKerning(project.kerning ?? [], project.glyphs).flatMap((k) => {
       const a = index.get(k.left);
       const b = index.get(k.right);
       return a !== undefined && b !== undefined ? [{ first: a, second: b, value: k.value }] : [];

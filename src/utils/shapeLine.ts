@@ -97,7 +97,7 @@ export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = [
     i = j;
   }
 
-  const pair = new Map(expandKerning(kerning, new Set(glyphs.map((g) => g.name))).map((k) => [`${k.left} ${k.right}`, k.value]));
+  const pair = new Map(expandKerning(kerning, glyphs).map((k) => [`${k.left} ${k.right}`, k.value]));
   const kern = (a: Glyph, b?: Glyph) => (b ? pair.get(`${a.name} ${b.name}`) ?? 0 : 0);
   const items: LineItem[] = [];
   const after = new Set<number>(logical.filter((v, i) => !v.blank && logical[i - 1]?.blank).map((v) => v.order));
