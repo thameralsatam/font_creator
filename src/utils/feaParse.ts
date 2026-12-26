@@ -1,6 +1,6 @@
 import { type Glyph } from '../types/font';
 import { t } from '../i18n';
-import { type Rule, computeFeatures } from './features';
+import { type Rule, computeFeatures, ruleToFea } from './features';
 
 export interface FeaError {
   line: number;
@@ -141,15 +141,45 @@ export function parseFea(text: string, names: ReadonlySet<string>): { rules: Rul
   return { rules, errors };
 }
 
+const ruleKey = (r: Rule) => `${r.feature}|${r.from.join(' ')}`;
+
 /**
- * كل قواعد المشروع: التلقائية من أسماء المحارف + قواعد المستخدم.
+ * كل قواعد المشروع: التلقائية من أسماء المحارف، مع ما أضافه المستخدم أو غيّره، دون ما حذفه.
  * قاعدة المستخدم تحلّ محل التلقائية إن تطابقت الميزة والمصدر.
  */
-export function projectRules(project: { glyphs: Glyph[]; customFea?: string }): { rules: Rule[]; errors: FeaError[] } {
+export function projectRules(project: { glyphs: Glyph[]; customFea?: string; feaOff?: string[] }): { rules: Rule[]; errors: FeaError[] } {
   const auto = computeFeatures(project.glyphs).rules;
   const names = new Set(project.glyphs.map((g) => g.name));
   const custom = parseFea(project.customFea ?? '', names);
-  const key = (r: Rule) => `${r.feature}|${r.from.join(' ')}`;
-  const own = new Set(custom.rules.map(key));
-  return { rules: [...auto.filter((r) => !own.has(key(r))), ...custom.rules], errors: custom.errors };
+  const own = new Set([...custom.rules.map(ruleKey), ...(project.feaOff ?? [])]);
+  return { rules: [...auto.filter((r) => !own.has(ruleKey(r))), ...custom.rules], errors: custom.errors };
+}
+
+/** القواعد كنص FEA، كل ميزة في كتلتها. */
+function toFea(rules: Rule[]): string {
+  return [...new Set(rules.map((r) => r.feature))]
+    .map((tag) => `feature ${tag} {\n${rules.filter((r) => r.feature === tag).map((r) => `    ${ruleToFea(r)}`).join('\n')}\n} ${tag};`)
+    .join('\n\n');
+}
+
+const comments = (text: string) => text.split('\n').filter((l) => l.trim().startsWith('#'));
+
+/** نص الصندوق الواحد: تعليقات المستخدم ثم كل القواعد السارية. ما تعذّرت قراءته يبقى كما كتبه. */
+export function feaText(project: { glyphs: Glyph[]; customFea?: string; feaOff?: string[] }): string {
+  const { rules, errors } = projectRules(project);
+  if (errors.length) return [toFea(computeFeatures(project.glyphs).rules), project.customFea].filter(Boolean).join('\n\n');
+  return [comments(project.customFea ?? '').join('\n'), toFea(rules)].filter(Boolean).join('\n\n');
+}
+
+/** يحفظ الفرق عن التلقائي فقط، فتبقى الحروف المرسومة لاحقاً تضاف قواعدها وحدها. */
+export function feaFromText(glyphs: Glyph[], text: string): { customFea: string; feaOff: string[] } {
+  const auto = computeFeatures(glyphs).rules;
+  const written = parseFea(text, new Set(glyphs.map((g) => g.name))).rules;
+  const same = new Set(auto.map((r) => `${ruleKey(r)}|${r.to}`));
+  const kept = new Set(written.map(ruleKey));
+  const changed = written.filter((r) => !same.has(`${ruleKey(r)}|${r.to}`));
+  return {
+    customFea: [comments(text).join('\n'), toFea(changed)].filter(Boolean).join('\n\n'),
+    feaOff: auto.map(ruleKey).filter((k) => !kept.has(k)),
+  };
 }

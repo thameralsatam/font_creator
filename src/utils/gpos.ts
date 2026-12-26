@@ -1,3 +1,4 @@
+import { expandKerning } from './kernGroups';
 import { type FontProject } from '../types/font';
 
 /**
@@ -168,6 +169,37 @@ function markBaseSubtable(m: MarkAnchors): Uint8Array {
     .done();
 }
 
+export interface CursiveGlyph {
+  gid: number;
+  entry: { x: number; y: number } | null;
+  exit: { x: number; y: number } | null;
+}
+
+/** CursivePos صيغة 1: لكل محرف نقطة دخول ونقطة خروج (أو إحداهما). */
+function cursiveSubtable(glyphs: CursiveGlyph[]): Uint8Array {
+  const list = [...glyphs].sort((a, b) => a.gid - b.gid);
+  const anchors = new W();
+  let off = 6 + 4 * list.length;
+  const at = (a: { x: number; y: number } | null) => {
+    if (!a) return 0;
+    const here = off;
+    anchors.u16(1).u16(Math.round(a.x) & 0xffff).u16(Math.round(a.y) & 0xffff);
+    off += 6;
+    return here;
+  };
+  const records = list.map((g) => [at(g.entry), at(g.exit)]);
+  const w = new W().u16(1).u16(off).u16(list.length);
+  records.forEach(([a, b]) => w.u16(a).u16(b));
+  return w.bytes(anchors.done()).bytes(coverage(list.map((g) => g.gid))).done();
+}
+
+/** من اليمين إلى اليسار: آخر حرف في الكلمة يبقى على السطر وما قبله يرتفع أو ينزل ليتصل به. */
+const cursiveLookup = (glyphs: CursiveGlyph[], flag: number): Lookup => ({ type: 3, subtables: [cursiveSubtable(glyphs)], feature: 'curs', flag: 0x0001 | flag });
+
+export function mergeCursiveIntoGpos(orig: Uint8Array, glyphs: CursiveGlyph[], flag: number): Uint8Array | null {
+  return mergeLayout(orig, (n) => ({ lookups: [cursiveLookup(glyphs, flag)], features: [{ tag: 'curs', lookups: [n] }] }), { scripts: null, reuse: true });
+}
+
 interface Lookup {
   type: number;
   subtables: Uint8Array[];
@@ -250,10 +282,12 @@ function cascadeLookups(c: CascadeData, firstIndex: number): Lookup[] {
 }
 
 /** يبني جدول GPOS كاملاً، أو null إن لم يوجد ما يُكتب. */
-export function buildGpos(pairs: PairAdjust[], marks: MarkAnchors | null, cascade: CascadeData | null = null, markMarks: MarkAnchors | null = null, kernFlag = 0): Uint8Array | null {
+export function buildGpos(pairs: PairAdjust[], marks: MarkAnchors | null, cascade: CascadeData | null = null, markMarks: MarkAnchors | null = null, kernFlag = 0, cursive: CursiveGlyph[] = []): Uint8Array | null {
   const lookups: Lookup[] = [];
   // الإزاحة التتابعية أولاً: التشكيل يُوضَع بعدها فيتبع الحرف بعد إزاحته
   if (cascade) lookups.push(...cascadeLookups(cascade, 0));
+  // الوصل قبل التقارب: هو يضبط العرض ثم يضاف التقارب فوقه
+  if (cursive.length) lookups.push(cursiveLookup(cursive, kernFlag & 0x0008));
   const pairTables = pairs.length > 0 ? pairSubtables(pairs) : [];
   if (pairTables.length) lookups.push({ type: 2, subtables: pairTables, feature: 'kern', flag: kernFlag });
   if (marks && marks.marks.length > 0 && marks.bases.length > 0) {
@@ -990,6 +1024,7 @@ export interface Positioning {
   /** علامات تتراكب فوق علامات: «العلامة المتعلقة» لها ارتكازها العادي، و«الحاملة» لها «فوق العلامة» أو «تحت العلامة». */
   markMarks: MarkAnchors | null;
   markGids: number[];
+  cursive: CursiveGlyph[];
   /** محارف الربطات (فئة 2 في GDEF). */
   ligGids: number[];
   cascade: CascadeData | null;
@@ -1001,7 +1036,7 @@ export interface Positioning {
  */
 export function collectPositioning(project: FontProject, gidOf: (name: string) => number | undefined): Positioning {
   const pairs: PairAdjust[] = [];
-  for (const k of project.kerning ?? []) {
+  for (const k of expandKerning(project.kerning ?? [], project.glyphs)) {
     const a = gidOf(k.left);
     const b = gidOf(k.right);
     if (a !== undefined && b !== undefined && k.value !== 0) pairs.push({ first: a, second: b, value: k.value });
@@ -1009,6 +1044,7 @@ export function collectPositioning(project: FontProject, gidOf: (name: string) =
   const marks: MarkAnchors = { marks: [], bases: [] };
   const markMarks: MarkAnchors = { marks: [], bases: [] };
   const markGids: number[] = [];
+  const cursive: CursiveGlyph[] = [];
   const ligGids: number[] = [];
   for (const g of project.glyphs) {
     const gid = gidOf(g.name);
@@ -1016,6 +1052,9 @@ export function collectPositioning(project: FontProject, gidOf: (name: string) =
     if (g.category === 'ligature') ligGids.push(gid);
     const top = g.anchors.find((a) => a.name === 'top');
     const bottom = g.anchors.find((a) => a.name === 'bottom');
+    const entry = g.anchors.find((a) => a.name === 'entry');
+    const exit = g.anchors.find((a) => a.name === 'exit');
+    if (g.category !== 'diacritic' && (entry || exit)) cursive.push({ gid, entry: entry ?? null, exit: exit ?? null });
     if (g.category === 'diacritic') {
       markGids.push(gid);
       const stackTop = g.anchors.find((a) => a.name === 'markTop');
@@ -1050,6 +1089,7 @@ export function collectPositioning(project: FontProject, gidOf: (name: string) =
     marks: marks.marks.length && marks.bases.length ? marks : null,
     markMarks: markMarks.marks.length && markMarks.bases.length ? markMarks : null,
     markGids,
+    cursive,
     ligGids,
     cascade: rules.length ? { rules, letters } : null,
   };

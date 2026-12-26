@@ -1,15 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Check, ChevronDown, Copy, Plus, Sparkles } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Plus, Sparkles } from 'lucide-react';
 import { type FontProject, type NewGlyphData } from '../types/font';
 import { resolveAll } from '../utils/composites';
-import { parseFea, projectRules } from '../utils/feaParse';
+import { feaFromText, feaText, parseFea, projectRules } from '../utils/feaParse';
 import { copyText } from '../utils/download';
 import {
   FEATURE_INFO,
   FEATURE_ORDER,
   computeFeatures,
   missingForms,
-  rulesToFea,
+ 
   type FeatureTag,
 } from '../utils/features';
 import { isReady } from '../utils/glyphLogic';
@@ -23,7 +23,7 @@ interface FeaturesModalProps {
   project: FontProject;
   onAddGlyphs: (items: NewGlyphData[]) => void;
   onOpenGlyph: (glyphId: string) => void;
-  onSaveCustomFea: (text: string) => void;
+  onSaveCustomFea: (patch: { customFea: string; feaOff: string[] }) => void;
   onSetOriginal: (use: boolean) => void;
   onClose: () => void;
 }
@@ -48,7 +48,6 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
   const [tab, setTab] = useState<Tab>(FEATURE_ORDER[0]);
   const report = useMemo(() => computeFeatures(project.glyphs), [project.glyphs]);
   const missing = useMemo(() => missingForms(project.glyphs), [project.glyphs]);
-  const fea = useMemo(() => rulesToFea(report), [report]);
   const byName = useMemo(() => new Map(resolveAll(project).map((g) => [g.name, g])), [project.glyphs]);
   const rules = useMemo(() => projectRules(project).rules, [project]);
 
@@ -174,7 +173,7 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
           </div>
         )}
 
-        {tab === 'code' && <CodePane project={project} auto={fea} onSave={onSaveCustomFea} />}
+        {tab === 'code' && <CodePane project={project} onSave={onSaveCustomFea} />}
         </>)}
       </div>
     </Modal>
@@ -182,107 +181,71 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
 };
 
 /** كود FEA: القواعد التلقائية للقراءة والنسخ، وصندوق قواعدك للتعديل والإضافة. */
-const CodePane: React.FC<{ project: FontProject; auto: string; onSave: (t: string) => void }> = ({ project, auto, onSave }) => {
-  const saved = project.customFea ?? '';
-  const [draft, setDraft] = useState(saved);
+const CodePane: React.FC<{ project: FontProject; onSave: (patch: { customFea: string; feaOff: string[] }) => void }> = ({ project, onSave }) => {
+  const saved = useMemo(() => feaText(project), [project.glyphs, project.customFea, project.feaOff]);
+  // null = لم يُعدَّل، فيتبع الصندوق المحارف
+  const [edit, setEdit] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [showAuto, setShowAuto] = useState(false);
+  const draft = edit ?? saved;
   const names = useMemo(() => new Set(project.glyphs.map((g) => g.name)), [project.glyphs]);
   const parsed = useMemo(() => parseFea(draft, names), [draft, names]);
   const dirty = draft !== saved;
+  const customised = !!(project.customFea?.trim() || project.feaOff?.length);
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-ink/15">
-        <div className="flex items-center gap-2 p-2.5">
-          <button
-            type="button"
-            onClick={() => setShowAuto((v) => !v)}
-            aria-expanded={showAuto}
-            className="flex min-w-0 flex-1 items-center gap-2 text-start text-sm"
-          >
-            <ChevronDown className={`h-4 w-4 shrink-0 stroke-[1.5] transition-transform ${showAuto ? 'rotate-180' : ''}`} />
-            <span>{t('القواعد التلقائية')}</span>
-            <span className="chip chip-ghost font-mono">{auto ? auto.split('\n').filter((l) => l.includes(' by ')).length : 0}</span>
-          </button>
-          {showAuto && (
-            <>
-              <Button
-                variant="quiet"
-                disabled={!auto}
-                title={t('يضيف القواعد التلقائية إلى صندوق قواعدك لتعدّلها')}
-                onClick={() => setDraft((d) => (d.trim() ? `${d.trimEnd()}\n\n${auto}\n` : `${auto}\n`))}
-              >
-                <Plus className="h-3.5 w-3.5 stroke-[1.5]" />
-                <span>{t('نقل للتعديل')}</span>
-              </Button>
-              <Button
-                variant="quiet"
-                icon
-                title={t('نسخ')}
-                onClick={async () => {
-                  const ok = await copyText(auto);
-                  setCopied(ok);
-                  window.setTimeout(() => setCopied(false), 1800);
-                }}
-              >
-                {copied ? <Check className="h-3.5 w-3.5 stroke-[1.5]" /> : <Copy className="h-3.5 w-3.5 stroke-[1.5]" />}
-              </Button>
-            </>
-          )}
-        </div>
-        {showAuto && (
-          <textarea
-            readOnly
-            dir="ltr"
-            value={auto || t('# لا توجد قواعد تلقائية بعد')}
-            className="field w-full resize-y rounded-t-none border-0 border-t border-ink/10 bg-sand/10 font-mono text-xs"
-            style={{ height: 150 }}
-          />
+    <div className="space-y-2">
+      <textarea
+        dir="ltr"
+        spellCheck={false}
+        aria-label={t('الكود')}
+        value={draft}
+        onChange={(e) => setEdit(e.target.value)}
+        placeholder={'feature init {\n    sub beh.isol by beh.init;\n} init;'}
+        className="field w-full resize-y font-mono text-xs"
+        style={{ height: 340 }}
+      />
+      {parsed.errors.length > 0 && (
+        <ul className="space-y-1 rounded-2xl border border-ink/20 p-3 text-xs">
+          {parsed.errors.map((e, i) => (
+            <li key={i} className="flex gap-2">
+              <AlertTriangle className="mt-1 h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
+              <span>{tx('السطر {n}: {m}', { n: <span className="font-mono">{e.line}</span>, m: e.message })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          variant="quiet"
+          icon
+          title={t('نسخ')}
+          onClick={async () => {
+            const ok = await copyText(draft);
+            setCopied(ok);
+            window.setTimeout(() => setCopied(false), 1800);
+          }}
+        >
+          {copied ? <Check className="h-3.5 w-3.5 stroke-[1.5]" /> : <Copy className="h-3.5 w-3.5 stroke-[1.5]" />}
+        </Button>
+        <span className="flex-1" />
+        {dirty ? (
+          <Button variant="quiet" onClick={() => setEdit(null)}>{t('تراجع')}</Button>
+        ) : (
+          customised && (
+            <Button variant="quiet" onClick={() => onSave({ customFea: '', feaOff: [] })}>{t('إرجاع التلقائي')}</Button>
+          )
         )}
-      </div>
-
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-sm">{t('قواعدك')}</span>
-          <span className="font-mono text-[11px] text-ink-soft">{parsed.rules.length}</span>
-        </div>
-        <textarea
-          dir="ltr"
-          spellCheck={false}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder={'feature init {\n    sub beh.isol by beh.init;\n} init;'}
-          className="field w-full resize-y font-mono text-xs"
-          style={{ height: 170 }}
-        />
-        {parsed.errors.length > 0 && (
-          <ul className="space-y-1 rounded-2xl border border-ink/20 p-3 text-xs">
-            {parsed.errors.map((e, i) => (
-              <li key={i} className="flex gap-2">
-                <AlertTriangle className="mt-1 h-3.5 w-3.5 shrink-0 stroke-[1.5]" />
-                <span>
-                  {tx('السطر {n}: {m}', { n: <span className="font-mono">{e.line}</span>, m: e.message })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex items-center justify-end gap-2">
-          {dirty && (
-            <Button variant="quiet" onClick={() => setDraft(saved)}>
-              {t('تراجع')}
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            disabled={!dirty || parsed.errors.length > 0}
-            title={parsed.errors.length > 0 ? t('أصلح الأخطاء أولاً') : undefined}
-            onClick={() => onSave(draft)}
-          >
-            {t('حفظ القواعد')}
-          </Button>
-        </div>
+        <Button
+          variant="primary"
+          disabled={!dirty || parsed.errors.length > 0}
+          title={parsed.errors.length > 0 ? t('أصلح الأخطاء أولاً') : undefined}
+          onClick={() => {
+            onSave(feaFromText(project.glyphs, draft));
+            setEdit(null);
+          }}
+        >
+          {t('حفظ')}
+        </Button>
       </div>
     </div>
   );

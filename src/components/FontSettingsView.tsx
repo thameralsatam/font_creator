@@ -91,7 +91,7 @@ export const FontSettingsView: React.FC<Props> = (props) => {
               project={project}
               onAddGlyphs={props.onAddGlyphs}
               onOpenGlyph={props.onOpenGlyph}
-              onSaveCustomFea={(fea) => props.onUpdateProject({ customFea: fea })}
+              onSaveCustomFea={(patch) => props.onUpdateProject(patch)}
               onSetOriginal={(use) => project.source && props.onUpdateProject({ source: { ...project.source, useOriginal: use } })}
               onClose={home}
             />

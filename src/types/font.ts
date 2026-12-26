@@ -137,6 +137,8 @@ export interface FontProject {
   info?: Partial<FontInfo>;
   /** قواعد الأوبن تايب التي كتبها المستخدم بصيغة FEA. تُدمج مع القواعد التلقائية. */
   customFea?: string;
+  /** قواعد تلقائية حذفها المستخدم من صندوق الكود (مفتاح: الميزة|المصدر). */
+  feaOff?: string[];
   /** وصلات يعرّفها المستخدم لإدراجها بسرعة في أي محرف. مراكزها عند الأصل. */
   connectors?: Connector[];
   /** ضبط المسافة بين أزواج المحارف (كيرننغ). */
@@ -175,6 +177,9 @@ export interface KernPair {
   left: string;
   right: string;
   value: number;
+  /** القيمة تسري على الحروف المشابهة للأيمن/الأيسر في الهيكل أيضاً. */
+  similarLeft?: boolean;
+  similarRight?: boolean;
 }
 
 /**

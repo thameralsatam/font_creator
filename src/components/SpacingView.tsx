@@ -8,6 +8,7 @@ import { resolveAll, resolveGlyph } from '../utils/composites';
 import { glyphFillPath } from '../utils/pathGeometry';
 import { shapeLine } from '../utils/shapeLine';
 import { needsOf } from '../utils/needs';
+import { expandKerning, similarLetters } from '../utils/kernGroups';
 import { uid } from '../utils/fontLogic';
 import { Button } from './ui/Button';
 
@@ -67,7 +68,10 @@ export const SpacingView: React.FC<{
   const glyph = current?.glyph;
   const source = glyph ? project.glyphs.find((g) => g.id === glyph.id) : undefined;
   const bounds = glyph ? boundsOf(glyph.contours) : null;
-  const pair = glyph && next ? kerning.find((k) => k.left === glyph.name && k.right === next.glyph.name) : undefined;
+  const own = glyph && next ? kerning.find((k) => k.left === glyph.name && k.right === next.glyph.name) : undefined;
+  // قيمة ورثها هذا الزوج من زوج مشابه
+  const inherited = !own && glyph && next ? expandKerning(kerning, glyphs).find((k) => k.left === glyph.name && k.right === next.glyph.name) : undefined;
+  const pair = own ?? inherited;
 
   const setSide = (fn: typeof setLsb, value: number) => {
     if (!source) return;
@@ -81,8 +85,30 @@ export const SpacingView: React.FC<{
   const setKern = (value: number) => {
     if (!glyph || !next) return;
     const v = Math.max(-m.upm, Math.min(m.upm, value));
-    if (pair) onKerning(v === 0 ? kerning.filter((k) => k.id !== pair.id) : kerning.map((k) => (k.id === pair.id ? { ...k, value: v } : k)));
-    else if (v !== 0 && kerning.length < MAX_KERN_PAIRS) onKerning([...kerning, { id: uid('kern'), left: glyph.name, right: next.glyph.name, value: v }]);
+    // الصفر يحذف الزوج، إلا إن كان استثناءً من قيمة موروثة أو يحمل «على المتشابهة»
+    const keep = !!inherited || !!(own?.similarLeft || own?.similarRight);
+    if (own) onKerning(v === 0 && !keep ? kerning.filter((k) => k.id !== own.id) : kerning.map((k) => (k.id === own.id ? { ...k, value: v } : k)));
+    else if ((v !== 0 || inherited) && kerning.length < MAX_KERN_PAIRS) onKerning([...kerning, { id: uid('kern'), left: glyph.name, right: next.glyph.name, value: v }]);
+  };
+  const similar = (side: 'similarLeft' | 'similarRight', of: Glyph) => {
+    const others = similarLetters(of);
+    if (!others.length) return null;
+    // يظهر قبل ضبط أي مسافة أيضاً: تفعيله ينشئ الزوج بقيمته الحالية
+    const toggle = (on: boolean) => {
+      if (!own) {
+        if (on && glyph && next && kerning.length < MAX_KERN_PAIRS) onKerning([...kerning, { id: uid('kern'), left: glyph.name, right: next.glyph.name, value: inherited?.value ?? 0, [side]: true }]);
+        return;
+      }
+      const changed = { ...own, [side]: on };
+      const empty = changed.value === 0 && !changed.similarLeft && !changed.similarRight && !inherited;
+      onKerning(empty ? kerning.filter((k) => k.id !== own.id) : kerning.map((k) => (k.id === own.id ? changed : k)));
+    };
+    return (
+      <label className="flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={!!own?.[side]} onChange={(e) => toggle(e.target.checked)} />
+        <span>{t('ومثله: {list}', { list: others.join(t('، ')) })}</span>
+      </label>
+    );
   };
 
   const pad = m.upm * 0.15;
@@ -112,7 +138,7 @@ export const SpacingView: React.FC<{
               return (
                 <g
                   key={it.order}
-                  transform={`translate(${it.x},0)`}
+                  transform={`translate(${it.x},${-(it.y ?? 0)})`}
                   role="button"
                   aria-label={it.glyph.name}
                   aria-pressed={on}
@@ -174,6 +200,9 @@ export const SpacingView: React.FC<{
               </span>
             </h2>
             <Stepper label={t('المسافة')} value={pair?.value ?? 0} onChange={setKern} />
+            {inherited && <p className="text-xs text-ink-soft">{t('قيمة موروثة من زوج مشابه، وتعديلها يخصّ هذين فقط.')}</p>}
+            {similar('similarLeft', glyph)}
+            {similar('similarRight', next.glyph)}
           </section>
         )}
         {kerning.length > 0 && (
