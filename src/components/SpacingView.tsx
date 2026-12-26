@@ -92,10 +92,20 @@ export const SpacingView: React.FC<{
   };
   const similar = (side: 'similarLeft' | 'similarRight', name: string) => {
     const others = similarNames(name).slice(1);
-    if (!own || !others.length) return null;
+    if (!others.length) return null;
+    // يظهر قبل ضبط أي مسافة أيضاً: تفعيله ينشئ الزوج بقيمته الحالية
+    const toggle = (on: boolean) => {
+      if (!own) {
+        if (on && glyph && next && kerning.length < MAX_KERN_PAIRS) onKerning([...kerning, { id: uid('kern'), left: glyph.name, right: next.glyph.name, value: inherited?.value ?? 0, [side]: true }]);
+        return;
+      }
+      const changed = { ...own, [side]: on };
+      const empty = changed.value === 0 && !changed.similarLeft && !changed.similarRight && !inherited;
+      onKerning(empty ? kerning.filter((k) => k.id !== own.id) : kerning.map((k) => (k.id === own.id ? changed : k)));
+    };
     return (
       <label className="flex items-center gap-2 text-xs">
-        <input type="checkbox" checked={!!own[side]} onChange={(e) => onKerning(kerning.map((k) => (k.id === own.id ? { ...k, [side]: e.target.checked } : k)))} />
+        <input type="checkbox" checked={!!own?.[side]} onChange={(e) => toggle(e.target.checked)} />
         <span>{t('ومثله: {list}', { list: others.map(readableName).join(t('، ')) })}</span>
       </label>
     );
