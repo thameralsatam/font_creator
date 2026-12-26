@@ -1,4 +1,5 @@
 import type OpenType from 'opentype.js';
+import { expandKerning } from './kernGroups';
 import { gapText, readableName } from './needs';
 import {
   type Contour,
@@ -16,7 +17,7 @@ import { presentationForm } from './arabicForms';
 import { projectRules } from './feaParse';
 import { exportAnchorChecks, joinEdgeChecks } from './exportChecks';
 import { infoOf, parseVersion, resolveInfo, safePsName, styleOf } from './fontInfo';
-import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeGdefClasses, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
+import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeCursiveIntoGpos, mergeGdefClasses, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
 import { coordRange, fixDirections, wrongDirectionCount } from './pathEdit';
 import { isRtl, t } from '../i18n';
 
@@ -549,6 +550,14 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
       const merged = mergeCascadeIntoGpos(raw.GPOS ?? new Uint8Array(0), casc) ?? (raw.GPOS ? null : buildGpos([], null, casc));
       if (merged) raw.GPOS = merged;
     }
+    // نقاط الدخول والخروج لا تُقرأ من الأصل، فما في المشروع أضافه المستخدم
+    const joined = collectPositioning(project, (n) => index.get(n));
+    if (joined.cursive.length) {
+      const flag = joined.markGids.length ? 0x0008 : 0;
+      const merged = raw.GPOS ? mergeCursiveIntoGpos(raw.GPOS, joined.cursive, flag) : buildGpos([], null, null, null, flag, joined.cursive);
+      if (merged) raw.GPOS = merged;
+      else notes?.warnings.push(t('تعذّر دمج نقاط اتصال الحروف في جدول المواضع الأصلي، فصُدّر دونها.'));
+    }
     // فئات GDEF للمحارف المضافة بعد الاستيراد (علامات وربطات وأساسات) تُدمج في GDEF الأصلي دون استبدال فئاته ولا بقية بنيته
     {
       const had0 = new Set(source.slots.map((x) => x.id));
@@ -574,7 +583,7 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
     const slotIds = new Set(source.slots.map((x) => x.id));
     const liveIds = new Set(project.glyphs.map((x) => x.id));
     const live = (gid: number) => gid >= source.slots.length || (source.slots[gid].id !== null && liveIds.has(source.slots[gid].id!));
-    const current = (project.kerning ?? []).flatMap((k) => {
+    const current = expandKerning(project.kerning ?? [], new Set(index.keys())).flatMap((k) => {
       const a = index.get(k.left);
       const b = index.get(k.right);
       return a !== undefined && b !== undefined ? [{ first: a, second: b, value: k.value }] : [];
@@ -628,7 +637,7 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
   // جداول الموضع (كيرننغ وتشكيل): المكتبة لا تكتبها، فنحقنها في الملف بعد البناء
   const pos = collectPositioning(project, (n) => index.get(n));
   // إن وُجدت علامات في الخط فالتقارب يتجاوزها (IgnoreMarks) كي لا يقطعه التشكيل بين حرفين
-  const gpos = buildGpos(pos.pairs, pos.marks, pos.cascade, pos.markMarks, pos.markGids.length ? 0x0008 : 0);
+  const gpos = buildGpos(pos.pairs, pos.marks, pos.cascade, pos.markMarks, pos.markGids.length ? 0x0008 : 0, pos.cursive);
   // تصنيف العلامات في GDEF لازم لبرامج التنضيد حتى لو لم يوجد كيرننغ ولا ارتكاز
   const gdef = buildGdef(pos.markGids, glyphs.length, pos.ligGids);
   const extra: Record<string, Uint8Array> = { cmap: fastCmap };
@@ -932,7 +941,7 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
   const fea = readFontRules(font, nameByIndex, glyphs);
   if (fea.count > 0) {
     project.customFea = fea.text;
-    notes.push(t('استُوردت {n} قاعدة من الخط إلى صندوق «قواعدك» في صفحة «التشكيل ووصل الحروف».', { n: fea.count }));
+    notes.push(t('استُوردت {n} قاعدة من الخط إلى الكود في صفحة «التشكيل ووصل الحروف».', { n: fea.count }));
   } else {
     notes.push(t('لم أجد في الخط قواعد تبديل أو دمج قابلة للاستيراد.'));
   }

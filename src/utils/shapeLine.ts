@@ -1,4 +1,5 @@
 import { type Glyph, type KernPair } from '../types/font';
+import { expandKerning } from './kernGroups';
 import { JOINING, type Joining } from './features';
 import { buildSections, type Slot } from './slots';
 
@@ -13,6 +14,8 @@ export interface LineItem {
   x: number;
   /** ترتيبه في الكتابة. */
   order: number;
+  /** ارتفاعه عن السطر بسبب نقاط الدخول والخروج. */
+  y?: number;
   /** قبله فراغ، فلا زوج مسافة مع سابقه. */
   spaced?: boolean;
 }
@@ -94,7 +97,7 @@ export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = [
     i = j;
   }
 
-  const pair = new Map(kerning.map((k) => [`${k.left} ${k.right}`, k.value]));
+  const pair = new Map(expandKerning(kerning, new Set(glyphs.map((g) => g.name))).map((k) => [`${k.left} ${k.right}`, k.value]));
   const kern = (a: Glyph, b?: Glyph) => (b ? pair.get(`${a.name} ${b.name}`) ?? 0 : 0);
   const items: LineItem[] = [];
   const after = new Set<number>(logical.filter((v, i) => !v.blank && logical[i - 1]?.blank).map((v) => v.order));
@@ -104,10 +107,23 @@ export function shapeLine(text: string, glyphs: Glyph[], kerning: KernPair[] = [
     const width = v.glyph?.advanceWidth ?? space;
     const kv = glyph ? kern(glyph, visual[i + 1]?.blank ? undefined : visual[i + 1]?.glyph) : 0;
     // في العربي نتقدم من اليمين إلى اليسار (إحداثيات سالبة ثم تُزاح)
-    const x = rtl ? (pen -= width) : pen;
+    let x = rtl ? (pen -= width) : pen;
+    // وصل مائل: نقطة دخول هذا الحرف تنطبق على نقطة خروج سابقه
+    const prev = items[items.length - 1];
+    if (rtl && glyph && prev && !after.has(v.order) && prev.order === v.order - 1) {
+      const out = prev.glyph.anchors.find((a) => a.name === 'exit');
+      const inn = glyph.anchors.find((a) => a.name === 'entry');
+      if (out && inn) pen = x = prev.x + out.x - inn.x - kern(prev.glyph, glyph);
+    }
     if (glyph) items.push({ glyph, x, order: v.order, ...(after.has(v.order) ? { spaced: true } : {}) });
     pen += rtl ? -kv : width + kv;
   });
+  for (let i = items.length - 2; rtl && i >= 0; i--) {
+    const b = items[i + 1];
+    const out = items[i].glyph.anchors.find((a) => a.name === 'exit');
+    const inn = b.glyph.anchors.find((a) => a.name === 'entry');
+    if (out && inn && b.order === items[i].order + 1 && !b.spaced) items[i].y = (b.y ?? 0) + inn.y - out.y;
+  }
   const min = Math.min(0, ...items.map((i) => i.x));
   items.forEach((i) => (i.x -= min));
   const width = Math.max(0, ...items.map((i) => i.x + i.glyph.advanceWidth));

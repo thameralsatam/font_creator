@@ -172,5 +172,9 @@ const d: Dict = {
   'نقاط التشكيل': 'Vokalzeichen-Ankerpunkte',
   'نقطة وحيدة شاردة في: {names}.': 'Einzelner verirrter Punkt in: {names}.',
   'نقاط شاردة: {n}': 'Verirrte Punkte: {n}',
+  'إرجاع التلقائي': 'Automatik wiederherstellen',
+  'تعذّر دمج نقاط اتصال الحروف في جدول المواضع الأصلي، فصُدّر دونها.': 'Die Verbindungspunkte konnten nicht in die ursprüngliche Positionstabelle eingefügt werden; Export ohne sie.',
+  'ومثله: {list}': 'Ebenso: {list}',
+  'قيمة موروثة من زوج مشابه، وتعديلها يخصّ هذين فقط.': 'Von einem ähnlichen Paar geerbt; eine Änderung gilt nur für diese beiden.',
 };
 export default d;
