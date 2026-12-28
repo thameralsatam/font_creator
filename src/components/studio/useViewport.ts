@@ -5,6 +5,7 @@ import { type Viewport, type FitBox, zoomAt, computeFit } from '../../utils/view
 export type { Viewport, FitBox };
 
 const ZOOM_STEP = 1.25;
+const TOP_BAR = 52;
 
 interface Options {
   fitBox: FitBox;
@@ -47,7 +48,7 @@ export function useViewport({ fitBox, fitKey, shouldPan }: Options) {
   // ملاءمة تلقائية عند أول قياس وعند تغيّر المحرف
   useEffect(() => {
     if (!hasSize) return;
-    setView(computeFit(size.w, size.h, fitBoxRef.current));
+    setView(computeFit(size.w, size.h, fitBoxRef.current, TOP_BAR));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasSize, fitKey]);
 
@@ -142,7 +143,7 @@ export function useViewport({ fitBox, fitKey, shouldPan }: Options) {
     zoomTo: (percent: number) =>
       setView((v) => zoomAt(v, size.w / 2, size.h / 2, percent / 100)),
     fit: () => {
-      if (hasSize) setView(computeFit(size.w, size.h, fitBoxRef.current));
+      if (hasSize) setView(computeFit(size.w, size.h, fitBoxRef.current, TOP_BAR));
     },
   };
 }

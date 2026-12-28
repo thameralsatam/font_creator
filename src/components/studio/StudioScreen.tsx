@@ -707,7 +707,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
               <Maximize className={icon} />
             </Button>
           </div>
-          <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-col items-center gap-2">
+          <div className="pointer-events-none absolute inset-x-2 top-2 z-10 flex flex-wrap items-start justify-center gap-2">
           {editor.penContourId && (
             <Button variant="primary" title={t('إنهاء المسار (Enter)')} onClick={editor.finishPen} className="pointer-events-auto shadow-lg">
               <Check className={icon} />
