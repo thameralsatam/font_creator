@@ -182,7 +182,8 @@ const readPref = (key: string) => {
   }
 };
 
-let clipboard: { from: string; contours: Contour[]; width: number } | null = null;
+import { uid } from '../../utils/fontLogic';
+let clipboard: { from: string; contours: Contour[]; components: GlyphComponent[]; width: number } | null = null;
 
 const MSG = {
   maxNodes: t('وصل المحرف إلى الحد الأقصى من النقاط ({n}).', { n: LIMITS.maxNodes }),
@@ -616,8 +617,11 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       // مسار موجود (مغلق أو مفتوح): نقطة = حذفها، مقطع = إدراج نقطة عليه
       const hn = hitNode(contours, info.world, rEnd);
       if (hn) {
-        commit({ contours: deleteNodes(contours, new Set([hn.nodeId])) });
-        setSelection(EMPTY);
+        // أول نقرة تحدد النقطة، والنقر على المحددة يحذفها: لمسة خاطئة لا تخرب الشكل
+        if (liveSelection().has(hn.nodeId)) {
+          commit({ contours: deleteNodes(contours, new Set([hn.nodeId])) });
+          setSelection(EMPTY);
+        } else setSelection(new Set([hn.nodeId]));
         return;
       }
       const seg = nearestOnContours(contours, info.world, hitRadius(info.touch, 8, 14));
@@ -1177,11 +1181,14 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
   const copySelection = (): boolean => {
     const sel = liveSelection();
     const src = work.current.contours.filter((c) => c.nodes.some((n) => sel.has(n.id)));
-    if (src.length === 0) {
+    // المكوّنات تُنسخ مع المحرف كله (كل مساراته محددة، أو لا مسارات له)
+    const whole = src.length === work.current.contours.length;
+    const components = whole ? (work.current.components ?? []) : [];
+    if (src.length === 0 && components.length === 0) {
       flash(MSG.needSelection);
       return false;
     }
-    clipboard = { from: glyph.id, contours: JSON.parse(JSON.stringify(src)) as Contour[], width: glyph.advanceWidth };
+    clipboard = { from: glyph.id, contours: JSON.parse(JSON.stringify(src)) as Contour[], components: components.map((c) => ({ ...c })), width: glyph.advanceWidth };
     return true;
   };
 
@@ -1200,9 +1207,12 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     const same = clipboard.from === glyph.id;
     const res = pasteContours(work.current.contours, clipboard.contours, same ? 40 : 0, same ? -40 : 0, metricsRef.current);
     if (!res) return flash(MSG.cannotPaste);
-    // اللصق في حرف فارغ يأخذ معه عرض مصدره
-    const empty = !same && work.current.contours.length === 0;
-    commit({ contours: res.contours, ...(empty ? { advanceWidth: clipboard.width } : {}) });
+    // اللصق في حرف فارغ (بلا مسارات ولا مكوّنات) يأخذ معه عرض مصدره
+    const own = work.current.components ?? [];
+    const empty = !same && work.current.contours.length === 0 && own.length === 0;
+    // مكوّن يشير إلى هذا المحرف أو مكرر في موضعه لا يُضاف
+    const added = same ? [] : clipboard.components.filter((c) => c.ref !== glyph.id && !own.some((o) => o.ref === c.ref && o.dx === c.dx && o.dy === c.dy));
+    commit({ contours: res.contours, ...(added.length ? { components: [...own, ...added.map((c) => ({ ...c, id: uid('cmp') }))] } : {}), ...(empty ? { advanceWidth: clipboard.width } : {}) });
     setSelection(res.newIds);
   };
 

@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { arabicName } from '../utils/searchNames';
 import { ArrowLeft, ArrowRight, CheckSquare, Copy, Download, Eraser, GitFork, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { isRtl, t, tx } from '../i18n';
-import { type Contour, type FontMetrics, type FontProject, type Glyph, type GlyphForm, type NewGlyphData } from '../types/font';
+import { type Contour, type FontProject, type Glyph, type GlyphForm, type NewGlyphData } from '../types/font';
 import { LIMITS, countNodes, fixDirections } from '../utils/pathEdit';
 import { downloadBlob, downloadTextFile } from '../utils/download';
 import { zipStore } from '../utils/zip';
@@ -33,7 +34,7 @@ interface FontScreenProps {
   project: FontProject;
   onBackToProjects: () => void;
   onEnterStudio: (glyphId?: string) => void;
-  onSaveMetrics: (updates: { metrics: FontMetrics }) => void;
+  onSaveMetrics: (updates: Partial<FontProject>) => void;
   onUpdateInfo: (patch: InfoPatch) => void;
   onUpdateGlyph: (glyphId: string, updater: (g: Glyph) => Glyph) => void;
   onAddNewGlyph: (glyphData: NewGlyphData) => void;
@@ -226,7 +227,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
     if (!q) return place.tab === 'others' ? others : sections[place.tab];
     // البحث في كل الخانات ولو فارغة، وبأي شكل من أشكال الحرف
     const hit = (g: { name: string; char: string; unicode: string }) =>
-      g.name.toLowerCase().includes(q) || g.char.toLowerCase() === q || g.unicode.toLowerCase().includes(q);
+      g.name.toLowerCase().includes(q) || g.char.toLowerCase() === q || g.unicode.toLowerCase().includes(q) || arabicName(g).includes(q);
     return [...sections.arabic, ...sections.latin, ...sections.digits, ...sections.symbols, ...others].filter((slot) =>
       (slot.forms ?? [slot]).some((f) => hit(f.data) || (!!f.glyph && hit(f.glyph)))
     );

@@ -7,7 +7,7 @@ const StudioScreen = lazy(() =>
 import { SaveBanner } from './components/SaveBanner';
 import { useProjects } from './state/useProjects';
 import { Button } from './components/ui/Button';
-import { type FontMetrics, type NewGlyphData } from './types/font';
+import { type FontProject, type NewGlyphData } from './types/font';
 import { createGlyph } from './utils/fontLogic';
 import { t } from './i18n';
 import { applyGlyphMeta, duplicateGlyph, type GlyphMeta } from './utils/glyphLogic';
@@ -102,7 +102,7 @@ export default function App() {
     setView('studio');
   };
 
-  const handleSaveMetrics = (updates: { metrics: FontMetrics }) => {
+  const handleSaveMetrics = (updates: Partial<FontProject>) => {
     if (!activeProject) return;
     store.updateProject(activeProject.id, updates);
   };

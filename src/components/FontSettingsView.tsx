@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { isRtl, t } from '../i18n';
-import { type FontMetrics, type FontProject, type NewGlyphData } from '../types/font';
+import { type FontProject, type NewGlyphData } from '../types/font';
 import { addMarkAnchors } from '../utils/autoAnchors';
 import { checkProject } from '../utils/fontBuild';
 import { resolveInfo } from '../utils/fontInfo';
@@ -19,7 +19,7 @@ export type SettingsPage = 'home' | 'info' | 'metrics' | 'features' | 'cascade' 
 interface Props {
   project: FontProject;
   onUpdateProject: (patch: Partial<FontProject>) => void;
-  onSaveMetrics: (updates: { metrics: FontMetrics }) => void;
+  onSaveMetrics: (updates: Partial<FontProject>) => void;
   onUpdateInfo: (patch: InfoPatch) => void;
   onAddGlyphs: (items: NewGlyphData[]) => void;
   onOpenGlyph: (id: string) => void;

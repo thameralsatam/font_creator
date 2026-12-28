@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { VirtualGrid } from './VirtualGrid';
 import {
   Circle,
@@ -237,16 +237,15 @@ const StudioInner: React.FC<StudioScreenProps> = ({
   const [scalePct, setScalePct] = useState(10);
   const [roundRadius, setRoundRadius] = useState(40);
   const [neighbors, setNeighbors] = useState<Neighbors>({ left: '', right: '' });
-  const [traces, setTraces] = useState<Record<string, Trace>>({});
-  const tracesRef = useRef(traces);
-  tracesRef.current = traces;
-  useEffect(() => () => Object.values(tracesRef.current).forEach((t) => URL.revokeObjectURL(t.url)), []);
+  const [traces, setTraces] = useState<Record<string, Trace>>(traceStore);
   const trace = traces[glyph.id] ?? null;
   const setTrace = (t: Trace | null) =>
     setTraces((all) => {
       const next = { ...all };
       if (t) next[glyph.id] = t;
       else delete next[glyph.id];
+      if (all[glyph.id] && all[glyph.id].url !== t?.url) URL.revokeObjectURL(all[glyph.id].url);
+      traceStore = next;
       return next;
     });
   // للعرض فقط: المحارف بمساراتها الفعلية (بمكوّناتها)، فيطابق ما يُرى ما يُصدَّر
@@ -796,5 +795,8 @@ const StudioInner: React.FC<StudioScreenProps> = ({
     </div>
   );
 };
+
+// صور التتبع تبقى ما دامت الصفحة مفتوحة، فلا تضيع بالخروج من المحرر والعودة
+let traceStore: Record<string, Trace> = {};
 
 export const StudioScreen = StudioInner;
