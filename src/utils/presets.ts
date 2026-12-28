@@ -153,6 +153,15 @@ export const PRESETS: PresetSet[] = [
     items: WORDS.map((w, i) => item(0x0030 + i, w, 'number', 560)),
   },
   {
+    id: 'parts',
+    label: t('أجزاء للمكوّنات (نقطة وسن)'),
+    description: t('نقطة مرسومة وخانة سنّ فارغة، ترسمهما مرة وتضيفهما مكوّناً في الحروف.'),
+    items: [
+      { char: '\u2022', name: 'part.dot', unicode: '', category: 'symbol', advanceWidth: 140 },
+      { char: '\u0640', name: 'part.tooth', unicode: '', category: 'symbol', advanceWidth: 200 },
+    ],
+  },
+  {
     id: 'punct',
     label: t('الفراغ وعلامات الترقيم'),
     description: t('الفراغ والنقطة والفاصلة والفاصلة العربية وعلامة الاستفهام العربية والشرطة والنقطتان والتعجب والأقواس والتطويل.'),

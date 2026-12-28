@@ -156,7 +156,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
       onHelp();
       return;
     }
-    if (editor.tool !== 'pen' && editor.tool !== 'ruler' && editor.tool !== 'rect' && editor.tool !== 'ellipse' && !quiet) {
+    if (editor.tool !== 'pen' && editor.tool !== 'ruler' && editor.tool !== 'rect' && editor.tool !== 'ellipse' && editor.tool !== 'free' && !quiet) {
       const info = toInfo(e);
       if (startAux(info)) return;
     }
@@ -199,7 +199,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   /* ---------- المؤشر المرئي ---------- */
   let cursor = 'cursor-default';
   if (editor.tool === 'hand' || editor.spaceHeld) cursor = 'cursor-grab';
-  else if (editor.tool === 'pen' || editor.tool === 'ruler' || editor.tool === 'rect' || editor.tool === 'ellipse') cursor = 'cursor-crosshair';
+  else if (editor.tool === 'pen' || editor.tool === 'ruler' || editor.tool === 'rect' || editor.tool === 'ellipse' || editor.tool === 'free') cursor = 'cursor-crosshair';
   else if (editor.hover) cursor = editor.hover.kind === 'contour' ? 'cursor-move' : 'cursor-pointer';
 
   const hoverContourId = editor.hover?.kind === 'contour' ? editor.hover.id : null;
@@ -273,11 +273,6 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
                 strokeWidth={line.strong ? 1.5 : 1}
                 strokeDasharray={line.strong ? undefined : '4 4'}
               />
-              {showLabels && (
-                <text x={size.w - 10} y={sy(line.v) - 5} textAnchor="end" fontSize="12" className="fill-ink-soft">
-                  {line.v}
-                </text>
-              )}
             </g>
           ))}
 
@@ -502,6 +497,16 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
               </g>
             )
           )}
+        </g>
+      )}
+
+      {options.metrics && !quiet && showLabels && (
+        <g className="pointer-events-none">
+          {metricLines.map((line) => (
+            <text key={line.label} x={size.w - 10} y={sy(line.v) - 5} textAnchor="end" fontSize="12" className="fill-ink-soft stroke-canvas" strokeWidth="3" paintOrder="stroke">
+              {line.v}
+            </text>
+          ))}
         </g>
       )}
 

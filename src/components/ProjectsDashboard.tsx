@@ -172,6 +172,8 @@ export const ProjectsDashboard: React.FC<ProjectsDashboardProps> = ({
                 id="new-name"
                 autoFocus
                 required
+                onInvalid={(e) => e.currentTarget.setCustomValidity(t('هذا الحقل مطلوب.'))}
+                onInput={(e) => e.currentTarget.setCustomValidity('')}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={t('مثال: خط الياقوت')}

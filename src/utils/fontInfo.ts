@@ -59,7 +59,8 @@ export interface ResolvedInfo extends FontInfo {
 /** كل المعلومات بعد ملء الفارغ تلقائياً: الاسم الكامل واسم PostScript. */
 export function resolveInfo(p: FontProject): ResolvedInfo {
   const i = infoOf(p);
-  const family = p.name.trim() || 'Font Studio';
+  // لاحقة الاسترجاع من نسخة احتياطية لا تدخل اسم الخط
+  const family = p.name.replace(/\s*\((مستعاد|wiederhergestellt)\)\s*$/i, '').trim() || 'Font Studio'; // i18n-keep
   const subfamily = i.subfamily.trim() || 'Regular';
   return {
     ...i,

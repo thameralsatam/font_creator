@@ -350,11 +350,11 @@ test('فك أول مكوّن يثبّت الارتكازات الموروثة، 
 test('فحص ما قبل التصدير يرى الارتكاز الموروث، وبدونه يحذّر', () => {
   const { pr, teh } = anchored();
   const okMsgs = exportAnchorChecks(pr).join('\n');
-  assert.ok(!okMsgs.includes('teh'), okMsgs);
+  assert.ok(!okMsgs.includes('ت منفصل'), okMsgs);
   // كسر الوراثة (مكوّن أول بلا ارتكاز) يُظهر التحذير
   pr.glyphs[0].anchors = [];
   const msgs = exportAnchorChecks(pr).join('\n');
-  assert.ok(msgs.includes('teh') && msgs.includes('beh'), msgs);
+  assert.ok(msgs.includes('ت منفصل') && msgs.includes('ب منفصل'), msgs);
   assert.ok(teh);
 });
 

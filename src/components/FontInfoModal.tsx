@@ -52,7 +52,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({ project, onSave, o
     if (errors.length) return;
     onSave({
       name: name.trim(),
-      designer: designer.trim() || t('المصمم'),
+      designer: designer.trim(),
       version: version.trim() || '1.0.0',
       description: description.trim(),
       info: Object.fromEntries(Object.entries(info).map(([k, v]) => [k, v.trim()])) as unknown as FontInfo,
@@ -74,7 +74,7 @@ export const FontInfoModal: React.FC<FontInfoModalProps> = ({ project, onSave, o
       <form onSubmit={submit} className="space-y-5">
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field id="i-name" label={t('اسم العائلة')}>
-            <input id="i-name" required value={name} onChange={(e) => setName(e.target.value)} className="field" />
+            <input id="i-name" required onInvalid={(e) => e.currentTarget.setCustomValidity(t('هذا الحقل مطلوب.'))} onInput={(e) => e.currentTarget.setCustomValidity('')} value={name} onChange={(e) => setName(e.target.value)} className="field" />
           </Field>
           <Field id="i-sub" label={t('النمط')}>
             <input

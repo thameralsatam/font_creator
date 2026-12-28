@@ -57,13 +57,14 @@ export const FeaturesModal: React.FC<FeaturesModalProps> = ({ project, onAddGlyp
 
   return (
     <Modal
-      title={t('التشكيل ووصل الحروف')}
+      title={t('وصل الحروف والميزات')}
       subtitle={t('تُستخرج تلقائياً من أسماء المحارف وتُكتب داخل ملف الخط')}
       icon={<Sparkles className="h-4 w-4 stroke-[1.5]" />}
       size="xl"
       onClose={onClose}
     >
       <div className="mt-4 space-y-4">
+        <p className="text-xs text-ink-soft">{t('الحركات لا تُضبط من هنا: موضعها نقاط الارتكاز، تضيفها من «فحص الخط» أو من المحرر.')}</p>
         {project.source && orig && (
           <div className="space-y-2 rounded-2xl border border-ink/20 bg-sand/25 p-3 text-xs leading-6">
             <div className="flex flex-wrap items-center gap-2">

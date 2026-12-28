@@ -23,6 +23,8 @@ export const GlyphAddModal: React.FC<{
   const onChar = (v: string) => {
     setChar(v);
     setError(null);
+    const first = Array.from(v)[0] ?? '';
+    if (first) setCategory(/\p{M}/u.test(first) ? 'diacritic' : /\p{N}/u.test(first) ? 'number' : /\p{P}|\p{S}/u.test(first) ? 'symbol' : 'letter');
     if (auto) {
       setName(defaultGlyphName(v));
       setUnicode(defaultUnicode(v));
@@ -37,6 +39,7 @@ export const GlyphAddModal: React.FC<{
       unicode: unicode.trim().toUpperCase(),
       category,
       form,
+      ...(category === 'diacritic' ? { advanceWidth: 0 } : {}),
     };
     const problem = validateNewGlyph(glyphs, data);
     if (problem) {
@@ -56,6 +59,8 @@ export const GlyphAddModal: React.FC<{
             id="g-char"
             autoFocus
             required
+            onInvalid={(e) => e.currentTarget.setCustomValidity(t('هذا الحقل مطلوب.'))}
+            onInput={(e) => e.currentTarget.setCustomValidity('')}
             maxLength={4}
             value={char}
             onChange={(e) => onChar(e.target.value)}

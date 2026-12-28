@@ -52,6 +52,8 @@ export const GlyphEditModal: React.FC<GlyphEditModalProps> = ({ glyph, glyphs, o
             id="e-char"
             autoFocus
             required
+            onInvalid={(e) => e.currentTarget.setCustomValidity(t('هذا الحقل مطلوب.'))}
+            onInput={(e) => e.currentTarget.setCustomValidity('')}
             maxLength={4}
             value={char}
             onChange={(e) => {

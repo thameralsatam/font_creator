@@ -24,7 +24,7 @@ const FIELDS: Array<{ key: keyof FontMetrics; label: string }> = [
 
 export const MetricsModal: React.FC<MetricsModalProps> = ({ onClose, project, onSave }) => {
   // نحتفظ بالقيم نصاً أثناء الكتابة حتى لا يتحول الحقل الفارغ إلى صفر
-  const [draft, setDraft] = useState<Record<keyof FontMetrics, string>>({
+  const [draft, setDraft] = useState<Record<Exclude<keyof FontMetrics, 'lineGap'>, string>>({
     upm: String(project.metrics.upm),
     ascender: String(project.metrics.ascender),
     capHeight: String(project.metrics.capHeight),
@@ -38,6 +38,7 @@ export const MetricsModal: React.FC<MetricsModalProps> = ({ onClose, project, on
     capHeight: Number(draft.capHeight),
     xHeight: Number(draft.xHeight),
     descender: Number(draft.descender),
+    ...(project.metrics.lineGap ? { lineGap: project.metrics.lineGap } : {}),
   };
 
   const hasBadNumber = Object.values(parsed).some(

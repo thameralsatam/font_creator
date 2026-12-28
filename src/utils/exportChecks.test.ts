@@ -41,8 +41,8 @@ test('letters without the anchor a mark needs are listed', () => {
     letter('lam', 'isolated', 50, 550, 600, {}),
     mark('fatha', { top: [0, 800] }),
   ]);
-  assert.ok(has(w, 'lam', 'تقابل'), w.join('\n'));
-  assert.ok(!has(w, 'beh', 'تقابل'));
+  assert.ok(has(w, 'ل منفصل', 'تقابل'), w.join('\n'));
+  assert.ok(!has(w, 'ب منفصل', 'تقابل'));
 });
 
 test('two marks on the same side with no stacking point warn that they will overlap', () => {
@@ -61,8 +61,8 @@ test('connecting forms must reach the edge of the advance they connect through',
     letter('beh.fina', 'final', 0, 500), // نهاية: يتصل يميناً (x=600) ولا يصله
   ]);
   const msg = w.find((x) => x.includes('حافة العرض')) ?? '';
-  assert.ok(msg.includes('beh.init') && msg.includes('beh.fina'), w.join('\n'));
-  assert.ok(!msg.includes('beh.isol') && !msg.includes('beh.medi'), msg);
+  assert.ok(msg.includes('ب بداية') && msg.includes('ب نهاية'), w.join('\n'));
+  assert.ok(!msg.includes('ب منفصل') && !msg.includes('ب وسط'), msg);
 });
 
 test('overlapping the edge is fine, and projects that use entry/exit anchors are not judged by edges', () => {

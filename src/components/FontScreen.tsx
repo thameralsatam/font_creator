@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { createGlyph } from '../utils/fontLogic';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { arabicName } from '../utils/searchNames';
 import { ArrowLeft, ArrowRight, CheckSquare, Copy, Download, Eraser, GitFork, Layers, MoreHorizontal, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { isRtl, t, tx } from '../i18n';
@@ -73,6 +74,8 @@ const TABS: Array<{ id: Tab; label: string }> = [
 type View = 'glyphs' | 'spacing' | 'font';
 
 interface Place {
+  scroll?: number;
+  limit?: number;
   view: View;
   text: string;
   tab: Tab;
@@ -102,7 +105,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
       return next;
     });
   const [query, setQuery] = useState('');
-  const [limit, setLimit] = useState(PAGE);
+  const [limit, setLimit] = useState(() => places.get(project.id)?.limit ?? PAGE);
   const [showAdd, setShowAdd] = useState(false);
   const [showPreset, setShowPreset] = useState(false);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
@@ -241,7 +244,15 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
   const part = current?.forms?.find((f) => f.form === place.form) ?? current?.forms?.[0] ?? current;
   const glyph = part?.glyph;
 
-  const openPart = (p: { data: NewGlyphData; glyph?: Glyph }) => (p.glyph ? onEnterStudio(p.glyph.id) : props.onCreateAndOpen(p.data));
+  const openPart = (p: { data: NewGlyphData; glyph?: Glyph }) => {
+    places.set(project.id, { ...place, scroll: window.scrollY, limit });
+    if (p.glyph) onEnterStudio(p.glyph.id);
+    else props.onCreateAndOpen(p.data);
+  };
+  useEffect(() => {
+    if (place.scroll) requestAnimationFrame(() => window.scrollTo({ top: place.scroll }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const press = (s: Slot) => {
     if (selecting) return s.glyph && toggle(s.glyph.id);
     // الضغطة الأولى تختار الخانة، والثانية تفتحها
@@ -422,7 +433,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
                   ) : live && made(s.data, s.glyph) ? (
                     <span data-testid="made-by-font" className="text-2xl leading-none" style={{ fontFamily: live }}>{made(s.data, s.glyph)}</span>
                   ) : (
-                    <span className="font-heading text-xl text-ink/45">{s.data.char || '·'}</span>
+                    <span className="font-heading text-xl text-ink/45">{(s.data.category === 'ligature' && s.data.form === 'final' ? '\u0640' : '') + (s.data.char || '·')}</span>
                   )}
                 </button>
               );
@@ -563,7 +574,14 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
         />
       )}
 
-      {showAdd && <GlyphAddModal glyphs={glyphs} onAdd={props.onAddNewGlyph} onClose={() => setShowAdd(false)} />}
+      {showAdd && <GlyphAddModal glyphs={glyphs} onAdd={(data) => {
+        props.onAddNewGlyph(data);
+        // محرف بلا خانة قياسية يذهب إلى «أخرى»: ننتقل إليها كي لا يبدو أنه اختفى
+        if (buildSections([createGlyph(data)]).others.length) {
+          setQuery('');
+          go({ tab: 'others', picked: null });
+        }
+      }} onClose={() => setShowAdd(false)} />}
       {showPreset && <PresetModal existing={glyphs} onAdd={props.onAddPreset} onClose={() => setShowPreset(false)} />}
       {editing && (
         <GlyphEditModal
@@ -625,7 +643,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
       {deleting && (
         <Modal title={t('حذف المحرف')} size="sm" onClose={() => setDeletingId(null)}>
           <p className="text-sm leading-7">
-            {tx('سيُحذف المحرف {name} مع رسمه نهائياً ولا يمكن التراجع.', { name: <span dir="ltr" className="font-mono">{deleting.name}</span> })}
+            {tx('سيُحذف المحرف {name} مع رسمه. تستطيع التراجع خلال خمس ثوانٍ.', { name: <span dir="ltr" className="font-mono">{deleting.name}</span> })}
           </p>
           {detachNote([deleting.id])}
           <ModalActions>
@@ -670,7 +688,7 @@ export const FontScreen: React.FC<FontScreenProps> = (props) => {
       {confirmEmpty && (
         <Modal title={t('حذف المحارف غير المرسومة')} size="sm" onClose={() => setConfirmEmpty(false)}>
           <p className="text-sm leading-7">
-            {tx('سيُحذف {n} محرف لم يُرسم فيه مسار مغلق بعد (محرف الفراغ يبقى). لا يمكن التراجع، لكن تستطيع إعادتها من المجموعات الجاهزة.', { n: <span className="font-mono">{notReadyIds.length}</span> })}
+            {tx('سيُحذف {n} محرف لم يُرسم فيه مسار مغلق بعد (محرف الفراغ يبقى). تستطيع التراجع خلال خمس ثوانٍ، أو إعادتها من المجموعات الجاهزة.', { n: <span className="font-mono">{notReadyIds.length}</span> })}
           </p>
           {detachNote(notReadyIds)}
           <ModalActions>
