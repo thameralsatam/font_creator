@@ -167,7 +167,27 @@ type Gesture =
 
 const EMPTY: ReadonlySet<string> = new Set();
 /** تاريخ التراجع لكل محرف ما دامت الصفحة مفتوحة. */
-const histories = new Map<string, { snap: Snapshot; past: Snapshot[]; future: Snapshot[] }>();
+type History = { snap: Snapshot; past: Snapshot[]; future: Snapshot[] };
+const HIST_KEY = 'font-studio-hist';
+// آخر محرف كان مفتوحاً يبقى تاريخه بعد إعادة تحميل الصفحة
+const histories = new Map<string, History>(
+  (() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(HIST_KEY) ?? 'null') as [string, History] | null;
+      return saved ? [saved] : [];
+    } catch {
+      return [];
+    }
+  })()
+);
+function keepHistory(id: string, h: History) {
+  histories.set(id, h);
+  try {
+    sessionStorage.setItem(HIST_KEY, JSON.stringify([id, { snap: h.snap, past: h.past.slice(-20), future: h.future.slice(-20) }]));
+  } catch {
+    /* أكبر من سعة التخزين: يبقى في الذاكرة */
+  }
+}
 const HISTORY_MAX = 100;
 const NUDGE_COALESCE_MS = 700;
 const DRAG_PX = 3;
@@ -1347,7 +1367,10 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     const left = shown.current;
     if (left.id !== glyph.id) kept.current.set(left.id, { snap: left.snap, past: past.current, future: future.current });
     const back = kept.current.get(glyph.id);
-    const same = back && back.snap.contours === glyph.contours && back.snap.advanceWidth === glyph.advanceWidth;
+    const same =
+      back &&
+      back.snap.advanceWidth === glyph.advanceWidth &&
+      (back.snap.contours === glyph.contours || JSON.stringify(back.snap.contours) === JSON.stringify(glyph.contours));
     past.current = same ? back.past : [];
     future.current = same ? back.future : [];
     lastKey.current = null;
@@ -1367,13 +1390,17 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
   useEffect(() => {
     shown.current = { id: glyph.id, snap: work.current };
   });
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const save = () => {
       const last = shown.current;
-      histories.set(last.id, { snap: last.snap, past: past.current, future: future.current });
-    },
-    []
-  );
+      keepHistory(last.id, { snap: last.snap, past: past.current, future: future.current });
+    };
+    window.addEventListener('pagehide', save);
+    return () => {
+      window.removeEventListener('pagehide', save);
+      save();
+    };
+  }, []);
 
   /* ---------- لوحة المفاتيح ---------- */
   const latest = useRef({

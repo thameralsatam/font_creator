@@ -3,6 +3,7 @@ import { arabicName } from '../../utils/searchNames';
 import { Layers, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Link2Off, Trash2 } from 'lucide-react';
 import { t } from '../../i18n';
 import type { FontProject, Glyph, GlyphComponent } from '../../types/font';
+import { uncoverAnchors } from '../../utils/autoAnchors';
 import { addComponent, detachComponents, detachOne, moveComponent, wouldCycle } from '../../utils/composites';
 import { Button } from '../ui/Button';
 import { Dropdown, MenuDivider, MenuItem, MenuLabel } from '../ui/Dropdown';
@@ -156,7 +157,12 @@ export const ComponentsMenu: React.FC<{ project: FontProject; glyph: Glyph; setC
             glyph={glyph}
             filter={filter}
             onFilter={setFilter}
-            onAdd={(id) => setComponents((all) => addComponent(project, { ...glyph, components: all }, id)?.components ?? all)}
+            onAdd={(id) => {
+              const next = addComponent(project, glyph, id);
+              if (!next) return;
+              const fresh = uncoverAnchors(project, next);
+              setComponents(() => next.components ?? [], fresh.length ? { anchors: [...glyph.anchors, ...fresh] } : undefined);
+            }}
           />
         </div>
       )}

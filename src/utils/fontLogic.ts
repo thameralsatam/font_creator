@@ -44,16 +44,20 @@ export function createGlyph(data: NewGlyphData): Glyph {
     category: data.category,
     form: data.form ?? 'isolated',
     advanceWidth: data.advanceWidth ?? 500,
-    contours: data.name === 'part.dot' ? [dotContour()] : [],
+    contours: PARTS[data.name] ? [partContour(PARTS[data.name])] : [],
     anchors: [],
   };
 }
 
-/** نقطة معيّنية جاهزة على خط الأساس. */
-const dotContour = () => ({
+/** أجزاء جاهزة على خط الأساس: نقطة معيّنية وسنّ. */
+const PARTS: Record<string, ReadonlyArray<readonly [number, number]>> = {
+  'part.dot': [[70, 0], [130, 60], [70, 120], [10, 60]],
+  'part.tooth': [[20, 0], [180, 0], [140, 80], [125, 220], [80, 220], [70, 80]],
+};
+const partContour = (pts: ReadonlyArray<readonly [number, number]>) => ({
   id: uid('contour'),
   closed: true,
-  nodes: ([[70, 0], [130, 60], [70, 120], [10, 60]] as const).map(([x, y]) => ({ id: uid('node'), x, y, handleIn: null, handleOut: null, kind: 'corner' as const })),
+  nodes: pts.map(([x, y]) => ({ id: uid('node'), x, y, handleIn: null, handleOut: null, kind: 'corner' as const })),
 });
 
 /** اسم المحرف المقترح بحسب نقطة اليونيكود، مثل uni0628. */

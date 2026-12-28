@@ -24,7 +24,8 @@ const latin = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'].map<Ne
 }));
 
 const ITEMS: Record<SectionId, NewGlyphData[]> = {
-  arabic: [...preset('letters'), ...preset('ligatures'), ...preset('marks')],
+  // «لا» المتصلة تبويب داخل خانة «لا»، لا خانة مستقلة
+  arabic: [...preset('letters'), ...preset('ligatures').filter((i) => !i.name.endsWith('.fina')), ...preset('marks')],
   latin,
   digits: [...preset('arabicDigits'), ...preset('latinDigits')],
   symbols: preset('punct'),
@@ -32,6 +33,7 @@ const ITEMS: Record<SectionId, NewGlyphData[]> = {
 
 const stem = (name: string) => name.replace(/\.isol$/, '');
 const FORM_ITEMS = new Map(preset('forms').map((i) => [i.name, i]));
+const LIGATURE_FINALS = new Map(preset('ligatures').filter((i) => i.name.endsWith('.fina')).map((i) => [i.name, i]));
 
 function indexGlyphs(glyphs: Glyph[]) {
   const byCode = new Map<string, Glyph>();
@@ -65,7 +67,7 @@ export function buildSections(glyphs: Glyph[]): { sections: Record<SectionId, Sl
     // الشكل الجديد يتبع اسم المحرف الأساسي الموجود، لأن ميزات الاتصال تُبنى من الاسم
     const root = glyph ? stem(glyph.name) : base;
     const forms = (['init', 'medi', 'fina'] as const).flatMap((suffix) => {
-      const item = data.name.endsWith('.isol') ? FORM_ITEMS.get(`${base}.${suffix}`) : undefined;
+      const item = data.name.endsWith('.isol') ? FORM_ITEMS.get(`${base}.${suffix}`) : LIGATURE_FINALS.get(`${base}.${suffix}`);
       if (!item) return [];
       const named = { ...item, name: `${root}.${suffix}` };
       return [{ form: item.form!, data: named, glyph: take(find(named, item.name)) }];

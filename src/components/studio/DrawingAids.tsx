@@ -70,7 +70,15 @@ export const DrawingAids: React.FC<{
     const img = new Image();
     img.onload = () => {
       if (trace) URL.revokeObjectURL(trace.url);
-      onTrace({ url, w: img.naturalWidth || 1, h: img.naturalHeight || 1, opacity: 40, scale: 100, dx: 0, dy: 0 });
+      // نسخة مصغّرة نصّية كي تُحفظ مع المتصفح
+      const k = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * k));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * k));
+      canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const small = canvas.toDataURL('image/webp', 0.8);
+      URL.revokeObjectURL(url);
+      onTrace({ url: small, w: img.naturalWidth || 1, h: img.naturalHeight || 1, opacity: 40, scale: 100, dx: 0, dy: 0 });
     };
     img.onerror = () => URL.revokeObjectURL(url);
     img.src = url;

@@ -155,7 +155,7 @@ export const PRESETS: PresetSet[] = [
   {
     id: 'parts',
     label: t('أجزاء للمكوّنات (نقطة وسن)'),
-    description: t('نقطة مرسومة وخانة سنّ فارغة، ترسمهما مرة وتضيفهما مكوّناً في الحروف.'),
+    description: t('نقطة وسنّ مرسومان، تعدّلهما على ذوقك وتضيفهما مكوّناً في الحروف.'),
     items: [
       { char: '\u2022', name: 'part.dot', unicode: '', category: 'symbol', advanceWidth: 140 },
       { char: '\u0640', name: 'part.tooth', unicode: '', category: 'symbol', advanceWidth: 200 },

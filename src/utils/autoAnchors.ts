@@ -1,6 +1,6 @@
 import type { AnchorPoint, FontProject, Glyph } from '../types/font';
 import { defaultAnchorPos } from './anchorDefaults';
-import { flattenForExport, isBelowMark } from './composites';
+import { flattenForExport, inheritedAnchors, isBelowMark } from './composites';
 import { getGlyphBounds } from './pathGeometry';
 import { uid } from './fontLogic';
 
@@ -35,4 +35,11 @@ export function addMarkAnchors(project: FontProject): { glyphs: Glyph[]; added: 
     return fresh.length ? { ...g, anchors: [...g.anchors, ...fresh] } : g;
   });
   return { glyphs, added };
+}
+
+/** نقاط «فوق/تحت» لمركّب غطّى رسمُه المضافُ (نقطة أو همزة) الموروثةَ؛ تُضاف له وحده. */
+export function uncoverAnchors(project: FontProject, glyph: Glyph): AnchorPoint[] {
+  const next = addMarkAnchors({ ...project, glyphs: project.glyphs.map((g) => (g.id === glyph.id ? glyph : g)) }).glyphs.find((g) => g.id === glyph.id);
+  const inherited = new Set(inheritedAnchors(project, glyph).map((a) => a.name));
+  return next?.anchors.filter((a) => inherited.has(a.name) && !glyph.anchors.some((own) => own.name === a.name)) ?? [];
 }

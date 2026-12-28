@@ -248,6 +248,11 @@ const StudioInner: React.FC<StudioScreenProps> = ({
       else delete next[glyph.id];
       if (all[glyph.id] && all[glyph.id].url !== t?.url) URL.revokeObjectURL(all[glyph.id].url);
       traceStore = next;
+      try {
+        localStorage.setItem(TRACE_KEY, JSON.stringify(next));
+      } catch {
+        /* السعة ممتلئة: تبقى الصور ما دامت الصفحة مفتوحة */
+      }
       return next;
     });
   // للعرض فقط: المحارف بمساراتها الفعلية (بمكوّناتها)، فيطابق ما يُرى ما يُصدَّر
@@ -808,6 +813,13 @@ const StudioInner: React.FC<StudioScreenProps> = ({
 };
 
 // صور التتبع تبقى ما دامت الصفحة مفتوحة، فلا تضيع بالخروج من المحرر والعودة
-let traceStore: Record<string, Trace> = {};
+const TRACE_KEY = 'font-studio-traces';
+let traceStore: Record<string, Trace> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(TRACE_KEY) ?? '{}') as Record<string, Trace>;
+  } catch {
+    return {};
+  }
+})();
 
 export const StudioScreen = StudioInner;
