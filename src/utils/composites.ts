@@ -43,9 +43,20 @@ function effectiveAnchors(g: Glyph, lookup: Lookup, seen: Set<string>): AnchorPo
   if (!src || seen.has(src.id) || src.id === g.id) return g.anchors;
   const own = new Set(g.anchors.map((a) => a.name));
   const inherited = effectiveAnchors(src, lookup, new Set(seen).add(g.id))
-    .filter((a) => !own.has(a.name))
+    .filter((a) => !own.has(a.name) && !wrongSide(g, a.name, own))
     .map((a) => ({ ...a, id: `${first.id}:${a.id}`, x: a.x + first.dx, y: a.y + first.dy }));
   return inherited.length ? [...g.anchors, ...inherited] : g.anchors;
+}
+
+/** علامات تحت الحرف: الكسرتان والكسرة والهمزة السفلى وأخواتها. */
+export const isBelowMark = (g: Pick<Glyph, 'unicode'>): boolean => /^U\+(064D|0650|0655|0656|065C|065F)$/i.test(g.unicode);
+
+/** علامة منسوخة مكوّناً من علامة الجهة الأخرى (كسرة من فتحة) لا ترث نقطة تلك الجهة. */
+function wrongSide(g: Glyph, name: string, own: Set<string>): boolean {
+  if (g.category !== 'diacritic') return false;
+  const above = name === 'top' || name === 'markTop';
+  const below = name === 'bottom' || name === 'markBottom';
+  return (above && (isBelowMark(g) || own.has('bottom'))) || (below && own.has('top'));
 }
 
 /** الارتكازات الموروثة فقط (للعرض بشكل مقفل وللتمييز عن الخاصة). */

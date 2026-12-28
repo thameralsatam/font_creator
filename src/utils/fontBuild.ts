@@ -17,7 +17,7 @@ import { presentationForm } from './arabicForms';
 import { projectRules } from './feaParse';
 import { exportAnchorChecks, joinEdgeChecks } from './exportChecks';
 import { infoOf, parseVersion, resolveInfo, safePsName, styleOf } from './fontInfo';
-import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeCursiveIntoGpos, mergeGdefClasses, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
+import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, ignoreMarksInLigatures, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeCursiveIntoGpos, mergeGdefClasses, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
 import { coordRange, fixDirections, wrongDirectionCount } from './pathEdit';
 import { isRtl, t } from '../i18n';
 
@@ -432,7 +432,11 @@ export interface BuildNotes {
 }
 
 export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Promise<ArrayBuffer> {
-  const project = flattenForExport(raw);
+  const flat = flattenForExport(raw);
+  // خط بلا محرف مسافة يُظهر مربعاً بين الكلمات: تُضاف مسافة بربع المربع
+  const hasSpace = flat.source || flat.glyphOrder?.length || flat.glyphs.some((g) => g.name === 'space' || parseUnicode(g.unicode) === 0x20);
+  const space: Glyph = { id: 'auto-space', name: 'space', char: ' ', unicode: 'U+0020', category: 'symbol', form: 'isolated', advanceWidth: Math.round(flat.metrics.upm / 4), contours: [], anchors: [] };
+  const project = hasSpace ? flat : { ...flat, glyphs: [...flat.glyphs, space] };
   const ot = await loadOpenType();
   const m = project.metrics;
   const nd = project.notdef ? savedNotdef(ot, project.notdef) : notdefPath(ot, m);
@@ -643,6 +647,8 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
   const extra: Record<string, Uint8Array> = { cmap: fastCmap };
   if (gpos) extra.GPOS = gpos;
   if (gdef) extra.GDEF = gdef;
+  const gsub = pos.markGids.length ? readRawTable(buf, 'GSUB') : null;
+  if (gsub) extra.GSUB = ignoreMarksInLigatures(gsub);
   return injectTables(buf, extra);
 }
 

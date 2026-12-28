@@ -73,7 +73,7 @@ test('rules from the font are imported into custom FEA, and woff2 round-trips', 
   assert.equal(String.fromCharCode(w[0], w[1], w[2], w[3]), 'wOF2');
   assert.ok(w.length < buf.byteLength);
   const again = await importFontBuffer(w.buffer.slice(w.byteOffset, w.byteOffset + w.byteLength) as ArrayBuffer, 'm.woff2');
-  assert.equal(again.imported, 3);
+  assert.equal(again.imported, 4); // مع المسافة المضافة تلقائياً
   assert.match(again.project.customFea ?? '', /sub a b by ab;/);
 });
 
@@ -141,7 +141,7 @@ test('imported font keeps original glyph order and layout tables on export; edit
   const first = await buildFontBuffer(p);
   const imp = await importFontBuffer(first, 'T.otf');
   assert.equal(imp.project.source?.useOriginal, true);
-  assert.equal(imp.project.source?.slots.length, 4);
+  assert.equal(imp.project.source?.slots.length, 5); // notdef والثلاثة والمسافة المضافة
   const gposOrig = readRawTable(first, 'GPOS')!;
   // تصدير بلا تعديل: الجدول نفسه بالبايت
   const again = await buildFontBuffer(imp.project);
@@ -151,7 +151,7 @@ test('imported font keeps original glyph order and layout tables on export; edit
   const out = await buildFontBuffer(edited);
   const ot = (await import('opentype.js')) as unknown as { default?: typeof import('opentype.js') } & typeof import('opentype.js');
   const font = (ot.default ?? ot).parse(out);
-  assert.equal(font.numGlyphs, 4);
+  assert.equal(font.numGlyphs, 5);
   assert.equal(font.getKerningValue(font.charToGlyph('A'), font.charToGlyph('V')), -100);
   // إيقاف الجداول الأصلية: يُبنى من قواعد المشروع (الكيرننغ المستورد)
   const off = await buildFontBuffer({ ...imp.project, source: { ...imp.project.source!, useOriginal: false } });
