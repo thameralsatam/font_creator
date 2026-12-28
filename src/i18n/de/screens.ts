@@ -173,6 +173,8 @@ const d: Dict = {
   'نقطة وحيدة شاردة في: {names}.': 'Einzelner verirrter Punkt in: {names}.',
   'نقاط شاردة: {n}': 'Verirrte Punkte: {n}',
   'إرجاع التلقائي': 'Automatik wiederherstellen',
+  'هذا خط متغيّر الأوزان: استُورد الوزن الافتراضي وحده، والملف المصدَّر يكون بوزن ثابت.': 'Dies ist eine variable Schrift: Nur die Standardstärke wurde importiert, die exportierte Datei hat eine feste Stärke.',
+  'أضف نقاط التشكيل الناقصة ({n})': 'Fehlende Vokalzeichen-Ankerpunkte hinzufügen ({n})',
   'تعذّر دمج نقاط اتصال الحروف في جدول المواضع الأصلي، فصُدّر دونها.': 'Die Verbindungspunkte konnten nicht in die ursprüngliche Positionstabelle eingefügt werden; Export ohne sie.',
   'ومثله: {list}': 'Ebenso: {list}',
   'قيمة موروثة من زوج مشابه، وتعديلها يخصّ هذين فقط.': 'Von einem ähnlichen Paar geerbt; eine Änderung gilt nur für diese beiden.',

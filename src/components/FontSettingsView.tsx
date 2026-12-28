@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { isRtl, t } from '../i18n';
 import { type FontMetrics, type FontProject, type NewGlyphData } from '../types/font';
+import { addMarkAnchors } from '../utils/autoAnchors';
 import { checkProject } from '../utils/fontBuild';
 import { resolveInfo } from '../utils/fontInfo';
 import { FontInfoModal, type InfoPatch } from './FontInfoModal';
@@ -29,7 +30,9 @@ interface Props {
 const Back = isRtl() ? ArrowRight : ArrowLeft;
 const Next = isRtl() ? ChevronLeft : ChevronRight;
 
-const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, open }) => {
+const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, open, onUpdateProject }) => {
+  // يظهر فقط حين يكون في الخط علامة مرسومة وتنقص نقاطٌ
+  const anchors = useMemo(() => (project.glyphs.some((g) => g.category === 'diacritic') ? addMarkAnchors(project) : null), [project]);
   const report = useMemo(() => checkProject(project), [project]);
   const issues = [...report.errors, ...report.warnings];
   const rows: Array<{ id: SettingsPage; label: string; value?: string }> = [
@@ -53,6 +56,11 @@ const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, 
 
       <section className="flex flex-col gap-2 rounded-2xl bg-surface p-4">
         <h2 className="text-sm">{t('فحص الخط')}</h2>
+        {!!anchors?.added && (
+          <Button className="self-start" onClick={() => onUpdateProject({ glyphs: anchors.glyphs })}>
+            {t('أضف نقاط التشكيل الناقصة ({n})', { n: anchors.added })}
+          </Button>
+        )}
         {issues.length === 0 ? (
           <p className="text-sm text-ink-soft">{t('لا ملاحظات.')}</p>
         ) : (

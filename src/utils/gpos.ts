@@ -854,7 +854,8 @@ export function mergeRulesIntoGsub(orig: Uint8Array, add: GsubAdditions): Uint8A
         const ligs = add.ligatures.filter((r) => r.feature === tag);
         if (ligs.length) {
           idxs.push(n + lookups.length);
-          lookups.push({ type: 4, feature: tag, subtables: [ligatureSubstSubtable(ligs)] });
+          // الرابطة تتخطى التشكيل (IgnoreMarks): «لَا» تبقى رابطة
+          lookups.push({ type: 4, feature: tag, flag: 0x0008, subtables: [ligatureSubstSubtable(ligs)] });
         }
         features.push({ tag, lookups: idxs });
       }
@@ -862,6 +863,28 @@ export function mergeRulesIntoGsub(orig: Uint8Array, add: GsubAdditions): Uint8A
     },
     { scripts: ['arab'], reuse: true }
   );
+}
+
+/** يُسقط مؤشرات التغيّر: ItemVariationStore في GDEF 1.3 وFeatureVariations في GSUB/GPOS 1.1. */
+export function dropVariationData(tag: 'GSUB' | 'GPOS' | 'GDEF', table: Uint8Array): Uint8Array {
+  const [varMinor, plainMinor, offset] = tag === 'GDEF' ? [3, 2, 14] : [1, 0, 10];
+  if (table.length < offset + 4 || table[3] !== varMinor) return table;
+  const out = table.slice();
+  out[3] = plainMinor;
+  out.fill(0, offset, offset + 4);
+  return out;
+}
+
+/** يضع IgnoreMarks على بحوث الدمج (نوع 4) في GSUB الذي بنته المكتبة، فلا يفك التشكيلُ الرابطة. */
+export function ignoreMarksInLigatures(gsub: Uint8Array): Uint8Array {
+  const out = gsub.slice();
+  const dv = new DataView(out.buffer);
+  const list = dv.getUint16(8);
+  for (let i = 0; i < dv.getUint16(list); i++) {
+    const lookup = list + dv.getUint16(list + 2 + 2 * i);
+    if (dv.getUint16(lookup) === 4) dv.setUint16(lookup + 2, dv.getUint16(lookup + 2) | 0x0008);
+  }
+  return out;
 }
 
 /** جدول GDEF يصنّف المحارف: علامات التشكيل فئة 3، وغيرها أساس (فئة 1). */
