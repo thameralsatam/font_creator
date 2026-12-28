@@ -1,3 +1,4 @@
+import { scaleUpm } from '../utils/scaleUpm';
 import React, { useState } from 'react';
 import { AlertCircle, Sliders } from 'lucide-react';
 import { type FontMetrics, type FontProject } from '../types/font';
@@ -10,7 +11,7 @@ interface MetricsModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: FontProject;
-  onSave: (updates: { metrics: FontMetrics }) => void;
+  onSave: (updates: Partial<FontProject>) => void;
 }
 
 const FIELDS: Array<{ key: keyof FontMetrics; label: string }> = [
@@ -48,10 +49,13 @@ export const MetricsModal: React.FC<MetricsModalProps> = ({ onClose, project, on
     : validation.errors;
   const canSave = !hasBadNumber && validation.isValid;
 
+  // خط محفوظ بجداوله الأصلية لا يُحجَّم: جداوله بوحدات الأصل
+  const rescale = canSave && parsed.upm !== project.metrics.upm && !project.source;
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSave) return;
-    onSave({ metrics: parsed });
+    onSave(rescale ? scaleUpm(project, parsed) : { metrics: parsed });
     onClose();
   };
 
@@ -79,6 +83,8 @@ export const MetricsModal: React.FC<MetricsModalProps> = ({ onClose, project, on
             </label>
           ))}
         </div>
+
+        {rescale && <p className="text-xs text-ink-soft">{t('سيُكبَّر الرسم والعروض والمسافات بالنسبة نفسها.')}</p>}
 
         {errors.length > 0 && (
           <div role="alert" className="space-y-1 rounded-2xl border border-ink/20 bg-sand/30 p-3 text-xs">

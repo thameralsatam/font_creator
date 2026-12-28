@@ -40,7 +40,7 @@ const LETTERS: Row[] = [
 
 const MARKS: Row[] = [
   [0x064b, 'fathatan'], [0x064c, 'dammatan'], [0x064d, 'kasratan'], [0x064e, 'fatha'],
-  [0x064f, 'damma'], [0x0650, 'kasra'], [0x0651, 'shadda'], [0x0652, 'sukun'],
+  [0x064f, 'damma'], [0x0650, 'kasra'], [0x0651, 'shadda'], [0x0652, 'sukun'], [0x0670, 'daggerAlef'],
 ];
 
 /** أشكال البداية والوسط والنهاية لكل حرف بحسب نوع اتصاله مع رمز يونيكود من أشكال العرض. */
@@ -108,7 +108,7 @@ export const PRESETS: PresetSet[] = [
   {
     id: 'marks',
     label: t('علامات التشكيل'),
-    description: t('الفتحة والضمة والكسرة والشدة والسكون والتنوين (8 علامات، عرضها صفر).'),
+    description: t('الفتحة والضمة والكسرة والشدة والسكون والتنوين (9 علامات منها الألف الخنجرية، عرضها صفر).'),
     items: MARKS.map(([cp, n]) => item(cp, n, 'diacritic', 0)),
   },
   {
@@ -155,7 +155,7 @@ export const PRESETS: PresetSet[] = [
   {
     id: 'punct',
     label: t('الفراغ وعلامات الترقيم'),
-    description: t('الفراغ والنقطة والفاصلة والفاصلة العربية وعلامة الاستفهام العربية والشرطة والنقطتان.'),
+    description: t('الفراغ والنقطة والفاصلة والفاصلة العربية وعلامة الاستفهام العربية والشرطة والنقطتان والتعجب والأقواس والتطويل.'),
     items: [
       item(0x0020, 'space', 'symbol', 250),
       item(0x002e, 'period', 'symbol', 260),
@@ -165,6 +165,12 @@ export const PRESETS: PresetSet[] = [
       item(0x061f, 'question.ar', 'symbol', 500),
       item(0x002d, 'hyphen', 'symbol', 360),
       item(0x003a, 'colon', 'symbol', 260),
+      item(0x0021, 'exclam', 'symbol', 260),
+      item(0x0028, 'parenleft', 'symbol', 330),
+      item(0x0029, 'parenright', 'symbol', 330),
+      item(0x00ab, 'guillemetleft', 'symbol', 450),
+      item(0x00bb, 'guillemetright', 'symbol', 450),
+      item(0x0640, 'tatweel', 'symbol', 300),
     ],
   },
 ];

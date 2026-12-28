@@ -6,6 +6,7 @@ import { buildFontBuffer, importFontBuffer } from './fontBuild';
 import { dropVariationData } from './gpos';
 import { SKIP_PY, shape, writeTemp } from './fontCompare';
 import { resolveGlyph } from './composites';
+import { scaleUpm } from './scaleUpm';
 import { createProject } from './fontLogic';
 
 const box = (y: number, h: number) => ({ id: `c${y}`, closed: true, nodes: [[50, y], [450, y], [450, y + h], [50, y + h]].map(([x, yy], i) => ({ id: `n${y}${i}`, x, y: yy, type: 'corner' })) }) as never;
@@ -66,4 +67,10 @@ test('محرف أعرض من ضعف المربع يُستورد بعرضه كا�
   const wide = g('wide', 'x', 'U+0078', 'symbol', 'isolated', { advanceWidth: 9000, contours: [{ id: 'w', closed: true, nodes: [[0, 0], [8900, 0], [8900, 400]].map(([x, y], i) => ({ id: `w${i}`, x, y, type: 'corner' })) } as never] });
   const back = await importFontBuffer(await buildFontBuffer({ ...p, glyphs: [wide] }), 'w.otf');
   assert.equal(back.project.glyphs.find((x) => x.unicode === 'U+0078')?.advanceWidth, 9000);
+});
+
+test('تغيير حجم المربع يكبّر الرسم والمقاييس غير المعدّلة', () => {
+  const p = project();
+  const out = scaleUpm(p, { ...p.metrics, upm: 2000, capHeight: 1500 });
+  assert.deepEqual([out.metrics.ascender, out.metrics.capHeight, out.glyphs[0].advanceWidth, out.glyphs[0].contours[0].nodes[2].x, out.glyphs[6].components![0].dy], [1600, 1500, 1000, 900, -1600]);
 });

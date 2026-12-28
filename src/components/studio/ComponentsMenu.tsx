@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { arabicName } from '../../utils/searchNames';
 import { Layers, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Link2Off, Trash2 } from 'lucide-react';
 import { t } from '../../i18n';
 import type { FontProject, Glyph, GlyphComponent } from '../../types/font';
@@ -48,7 +49,7 @@ const Candidates: React.FC<{ project: FontProject; glyph: Glyph; filter: string;
   const found: Glyph[] = [];
   for (const g of project.glyphs) {
     if (found.length > SHOWN) break;
-    if (g.id === glyph.id || (q && !g.name.toLowerCase().includes(q.toLowerCase()) && g.char !== q)) continue;
+    if (g.id === glyph.id || (q && !g.name.toLowerCase().includes(q.toLowerCase()) && g.char !== q && !arabicName(g).includes(q))) continue;
     if (!wouldCycle(project, glyph.id, g.id)) found.push(g);
   }
   return (
