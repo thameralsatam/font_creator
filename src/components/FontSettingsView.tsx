@@ -1,3 +1,4 @@
+import { shownName } from '../utils/searchNames';
 import React, { useMemo } from 'react';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { isRtl, t } from '../i18n';
@@ -30,7 +31,10 @@ interface Props {
 const Back = isRtl() ? ArrowRight : ArrowLeft;
 const Next = isRtl() ? ChevronLeft : ChevronRight;
 
-const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, open, onUpdateProject }) => {
+const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, open, onUpdateProject, onOpenGlyph }) => {
+  const byName = useMemo(() => new Map(project.glyphs.map((g) => [shownName(g.name), g])), [project.glyphs]);
+  // الأسماء المذكورة في التنبيه تصير أزراراً تفتح الحرف
+  const named = (msg: string) => [...new Set(msg.slice(msg.indexOf(':') + 1).split(/[،,]/).flatMap((p) => byName.get(p.trim().replace(/\.$/, '').split(/\. /)[0]) ?? []))].slice(0, 12);
   // يظهر فقط حين يكون في الخط علامة مرسومة وتنقص نقاطٌ
   const anchors = useMemo(() => (project.glyphs.some((g) => g.category === 'diacritic') ? addMarkAnchors(project) : null), [project]);
   const report = useMemo(() => checkProject(project), [project]);
@@ -38,7 +42,7 @@ const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, 
   const rows: Array<{ id: SettingsPage; label: string; value?: string }> = [
     { id: 'info', label: t('معلومات الخط'), value: resolveInfo(project).family },
     { id: 'metrics', label: t('المقاييس') },
-    { id: 'features', label: t('التشكيل ووصل الحروف'), value: t('تلقائي') },
+    { id: 'features', label: t('وصل الحروف والميزات'), value: t('تلقائي') },
     { id: 'preview', label: t('تجربة الخط') },
     { id: 'cascade', label: t('إزاحة الحروف اللاحقة'), value: project.cascades?.length ? String(project.cascades.length) : undefined },
   ];
@@ -68,6 +72,11 @@ const Home: React.FC<Props & { open: (p: SettingsPage) => void }> = ({ project, 
             {issues.map((msg, i) => (
               <li key={msg} className={`rounded-xl px-3 py-2 text-xs leading-6 ${i < report.errors.length ? 'bg-rose-100 text-rose-800' : 'bg-sand/30'}`}>
                 {msg}
+                {named(msg).map((g) => (
+                  <button key={g.id} type="button" onClick={() => onOpenGlyph(g.id)} className="ms-1 rounded-lg border border-ink/20 bg-surface px-2 text-ink">
+                    {shownName(g.name)}
+                  </button>
+                ))}
               </li>
             ))}
           </ul>

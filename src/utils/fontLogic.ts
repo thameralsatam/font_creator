@@ -24,7 +24,7 @@ export function createProject(
   return {
     id: uid('font'),
     name: name.trim(),
-    designer: designer.trim() || t('المصمم'),
+    designer: designer.trim(),
     version: '1.0.0',
     description: description.trim(),
     createdAt: now,
@@ -44,10 +44,17 @@ export function createGlyph(data: NewGlyphData): Glyph {
     category: data.category,
     form: data.form ?? 'isolated',
     advanceWidth: data.advanceWidth ?? 500,
-    contours: [],
+    contours: data.name === 'part.dot' ? [dotContour()] : [],
     anchors: [],
   };
 }
+
+/** نقطة معيّنية جاهزة على خط الأساس. */
+const dotContour = () => ({
+  id: uid('contour'),
+  closed: true,
+  nodes: ([[70, 0], [130, 60], [70, 120], [10, 60]] as const).map(([x, y]) => ({ id: uid('node'), x, y, handleIn: null, handleOut: null, kind: 'corner' as const })),
+});
 
 /** اسم المحرف المقترح بحسب نقطة اليونيكود، مثل uni0628. */
 export function defaultGlyphName(char: string): string {

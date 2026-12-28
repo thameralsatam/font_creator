@@ -68,7 +68,7 @@ import {
 } from '../../utils/pathEdit';
 import { addShape, buildShape, shapeBox, type ShapeBox, type ShapeKind } from '../../utils/shapes';
 
-export type ToolId = 'select' | 'pen' | 'hand' | 'ruler' | 'rect' | 'ellipse';
+export type ToolId = 'select' | 'pen' | 'hand' | 'ruler' | 'rect' | 'ellipse' | 'free';
 
 /** معاينة الشكل أثناء سحبه. */
 export interface ShapeDraft {
@@ -124,6 +124,7 @@ type Gesture =
   | { kind: 'none' }
   | { kind: 'measure'; pre: Snapshot; start: Vec }
   | { kind: 'shape'; pre: Snapshot; start: Vec }
+  | { kind: 'free'; pre: Snapshot; pts: Vec[] }
   | {
       kind: 'drag';
       pre: Snapshot;
@@ -165,6 +166,8 @@ type Gesture =
     };
 
 const EMPTY: ReadonlySet<string> = new Set();
+/** تاريخ التراجع لكل محرف ما دامت الصفحة مفتوحة. */
+const histories = new Map<string, { snap: Snapshot; past: Snapshot[]; future: Snapshot[] }>();
 const HISTORY_MAX = 100;
 const NUDGE_COALESCE_MS = 700;
 const DRAG_PX = 3;
@@ -174,6 +177,33 @@ const dist = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export /** حافظة المسارات داخل التطبيق، تبقى عند الانتقال بين المحارف. */
 const GRID_KEY = 'font-studio-grid';
+const SNAP_SEEN = 'font-studio-snap-seen';
+const CLIP_KEY = 'font-studio-clip';
+
+/** تبسيط خط الإصبع (Ramer–Douglas–Peucker) ثم مسار بنقاطه. */
+function simplify(pts: Vec[], tol: number): Vec[] {
+  if (pts.length < 3) return pts;
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  const len = dist(a, b);
+  let at = 0;
+  let max = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i];
+    const d = len < 1e-6 ? dist(p, a) : Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len;
+    if (d > max) {
+      max = d;
+      at = i;
+    }
+  }
+  return max <= tol ? [a, b] : [...simplify(pts.slice(0, at + 1), tol).slice(0, -1), ...simplify(pts.slice(at), tol)];
+}
+function freeContour(pts: Vec[], tol: number, closed: boolean): Contour {
+  const out = simplify(pts, tol);
+  // نهاية عادت إلى البداية لا تُكرَّر
+  if (closed && out.length > 3 && dist(out[0], out[out.length - 1]) <= tol * 4) out.pop();
+  return { id: 'free-' + pts.length + '-' + Math.round(pts[0].x), closed, nodes: out.map((p) => newNode(Math.round(p.x), Math.round(p.y))) };
+}
 const readPref = (key: string) => {
   try {
     return localStorage.getItem(key);
@@ -183,7 +213,14 @@ const readPref = (key: string) => {
 };
 
 import { uid } from '../../utils/fontLogic';
-let clipboard: { from: string; contours: Contour[]; components: GlyphComponent[]; width: number } | null = null;
+type Clip = { from: string; contours: Contour[]; components: GlyphComponent[]; width: number };
+let clipboard: Clip | null = (() => {
+  try {
+    return JSON.parse(sessionStorage.getItem('font-studio-clip') ?? 'null') as Clip | null;
+  } catch {
+    return null;
+  }
+})();
 
 const MSG = {
   maxNodes: t('وصل المحرف إلى الحد الأقصى من النقاط ({n}).', { n: LIMITS.maxNodes }),
@@ -201,6 +238,7 @@ const MSG = {
   copied: t('نُسخت المسارات المحددة.'),
   cutDone: t('قُصّت المسارات المحددة.'),
   clipEmpty: t('لا شيء منسوخ للصق.'),
+  snapOn: t('الالتصاق بالشبكة شغّال. تستطيع إيقافه من قائمة العرض.'),
   cannotPaste: t('اللصق يتجاوز حدود النقاط أو المسارات أو مساحة المحرف.'),
   cannotDuplicate: t('التكرار يتجاوز حدود النقاط أو المسارات أو مساحة المحرف.'),
 } as const;
@@ -393,6 +431,17 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     setHover(null);
   };
 
+  // مرة واحدة: الالتصاق يحرّك النقاط، فليعرف المستخدم أين يطفئه
+  const warnSnap = () => {
+    if (!settings.current.snapGrid || readPref(SNAP_SEEN)) return;
+    try {
+      localStorage.setItem(SNAP_SEEN, '1');
+    } catch {
+      /* التخزين غير متاح */
+    }
+    flash(MSG.snapOn);
+  };
+
   /* ---------- الإيماءات ---------- */
   const cancelGesture = () => {
     const g = gesture.current;
@@ -444,7 +493,13 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     const contours = work.current.contours;
     const pre = work.current;
 
+    if (t === 'pen' || t === 'rect' || t === 'ellipse') warnSnap();
     if (t === 'pen') return penDown(info);
+
+    if (t === 'free') {
+      gesture.current = { kind: 'free', pre, pts: [clampPoint(info.world, metricsRef.current)] };
+      return;
+    }
 
     if (t === 'rect' || t === 'ellipse') {
       const start = shapePoint(info);
@@ -787,6 +842,14 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       return;
     }
 
+    if (g.kind === 'free') {
+      const p = clampPoint(info.world, m);
+      if (dist(p, g.pts[g.pts.length - 1]) * scaleRef.current < 2) return;
+      g.pts.push(p);
+      apply({ contours: [...g.pre.contours, freeContour(g.pts, 2 / scaleRef.current, false)] });
+      return;
+    }
+
     if (g.kind === 'shape') {
       const e = shapePoint(info);
       const kind = shapeRef.current?.kind ?? (toolRef.current === 'ellipse' ? 'ellipse' : 'rect');
@@ -872,6 +935,21 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     gesture.current = { kind: 'none' };
     setMarquee(null);
     setSnapMark(null);
+
+    if (g.kind === 'free') {
+      apply(g.pre);
+      const shape = freeContour(g.pts, 3 / scaleRef.current, true);
+      if (shape.nodes.length < 3) return;
+      const contours = g.pre.contours;
+      if (contours.length >= LIMITS.maxContours) return void flash(MSG.maxContours);
+      if (countNodes(contours) + shape.nodes.length > LIMITS.maxNodes) return void flash(MSG.maxNodes);
+      const ids = new Set(shape.nodes.map((n) => n.id));
+      const all = autoSmoothNodes([...contours, shape], ids, metricsRef.current);
+      const fixed = fixDirections(all).find((c) => c.id === shape.id);
+      commit({ contours: all.map((c) => (c.id === shape.id && fixed ? fixed : c)) });
+      setSelection(EMPTY);
+      return;
+    }
 
     if (g.kind === 'shape') {
       const d = shapeRef.current;
@@ -1193,6 +1271,11 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
       return false;
     }
     clipboard = { from: glyph.id, contours: JSON.parse(JSON.stringify(src)) as Contour[], components: components.map((c) => ({ ...c })), width: glyph.advanceWidth };
+    try {
+      sessionStorage.setItem(CLIP_KEY, JSON.stringify(clipboard));
+    } catch {
+      /* تبقى في الذاكرة */
+    }
     return true;
   };
 
@@ -1242,6 +1325,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
 
   const setAdvance = (v: number) => {
     const next = clampAdvance(v, metricsRef.current);
+    if (next !== Math.round(v)) flash(t('العرض خارج المسموح، فضُبط على {n}.', { n: next }));
     if (next === work.current.advanceWidth) return;
     commit({ advanceWidth: next });
   };
@@ -1257,7 +1341,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
 
   /* ---------- تبديل المحرف ---------- */
   // تاريخ التراجع يبقى لكل محرف ما دام المحرر مفتوحاً، ويُهمَل إن تغيّر المحرف من خارجه
-  const kept = useRef(new Map<string, { snap: Snapshot; past: Snapshot[]; future: Snapshot[] }>());
+  const kept = useRef(histories);
   const shown = useRef<{ id: string; snap: Snapshot }>({ id: glyph.id, snap: work.current });
   useEffect(() => {
     const left = shown.current;
@@ -1283,6 +1367,13 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
   useEffect(() => {
     shown.current = { id: glyph.id, snap: work.current };
   });
+  useEffect(
+    () => () => {
+      const last = shown.current;
+      histories.set(last.id, { snap: last.snap, past: past.current, future: future.current });
+    },
+    []
+  );
 
   /* ---------- لوحة المفاتيح ---------- */
   const latest = useRef({

@@ -1,3 +1,4 @@
+import { nameList } from './searchNames';
 import type OpenType from 'opentype.js';
 import { expandKerning } from './kernGroups';
 import { gapText, readableName } from './needs';
@@ -67,9 +68,14 @@ export function parseUnicode(u: string): number | null {
   return cp <= 0x10ffff ? cp : null;
 }
 
-const SEP = () => (isRtl() ? '، ' : ', ');
-const list = (names: string[]) =>
-  names.length <= 4 ? names.join(SEP()) : t('{names} و{n} أخرى', { names: names.slice(0, 4).join(SEP()), n: names.length - 4 });
+
+function withLineGap(buf: ArrayBuffer, gap?: number): ArrayBuffer {
+  const hhea = gap ? readRawTable(buf, 'hhea') : null;
+  if (!hhea) return buf;
+  const copy = hhea.slice();
+  new DataView(copy.buffer).setInt16(8, Math.min(gap!, 32767));
+  return injectTables(buf, { hhea: copy });
+}
 
 export function checkProject(raw: FontProject): BuildReport {
   const project = flattenForExport(raw);
@@ -85,18 +91,18 @@ export function checkProject(raw: FontProject): BuildReport {
   if (!m.isValid) errors.push(...m.errors);
 
   const open = glyphs.filter((g) => g.contours.some((c) => !c.closed));
-  if (open.length) warnings.push(t('مسارات مفتوحة ستُغلق بخط مستقيم عند التصدير في: {names}.', { names: list(open.map((g) => g.name)) }));
+  if (open.length) warnings.push(t('مسارات مفتوحة ستُغلق بخط مستقيم عند التصدير في: {names}.', { names: nameList(open.map((g) => g.name)) }));
 
   const wrong = glyphs.filter((g) => isWrong(g.contours));
-  if (wrong.length) warnings.push(t('اتجاه مسارات خاطئ (ثقوب قد تظهر مملوءة) في: {names}. استعمل ضبط الاتجاه تلقائياً.', { names: list(wrong.map((g) => g.name)) }));
+  if (wrong.length) warnings.push(t('اتجاه مسارات خاطئ (ثقوب قد تظهر مملوءة) في: {names}. استعمل ضبط الاتجاه تلقائياً.', { names: nameList(wrong.map((g) => g.name)) }));
 
   const empty = glyphs.filter(
     (g) => g.contours.length === 0 && g.advanceWidth > 0 && g.name !== 'space' && parseUnicode(g.unicode) !== 0x20
   );
-  if (empty.length) warnings.push(t('محارف بلا رسم: {names}.', { names: list(empty.map((g) => readableName(g.name))) }));
+  if (empty.length) warnings.push(t('محارف بلا رسم: {names}.', { names: nameList(empty.map((g) => g.name)) }));
 
   const stray = glyphs.filter((g) => g.contours.some((c) => c.nodes.length === 1));
-  if (stray.length) warnings.push(t('نقطة وحيدة شاردة في: {names}.', { names: list(stray.map((g) => readableName(g.name))) }));
+  if (stray.length) warnings.push(t('نقطة وحيدة شاردة في: {names}.', { names: nameList(stray.map((g) => g.name)) }));
 
   const noCode = glyphs.filter((g) => parseUnicode(g.unicode) === null);
   const feats = computeFeatures(glyphs);
@@ -104,7 +110,7 @@ export function checkProject(raw: FontProject): BuildReport {
   const unnamed = noCode.filter((g) => !fea.rules.some((r) => r.to === g.name));
   const original = !!project.source?.useOriginal;
   if (!original && unnamed.length && noCode.length < glyphs.length) {
-    warnings.push(t('محارف بلا رمز يونيكود ولا ميزة تستدعيها فلن تظهر أبداً: {names}. سمِّها بلاحقة .init أو .medi أو .fina.', { names: list(unnamed.map((g) => g.name)) }));
+    warnings.push(t('محارف بلا رمز يونيكود ولا ميزة تستدعيها فلن تظهر أبداً: {names}. سمِّها بلاحقة .init أو .medi أو .fina.', { names: nameList(unnamed.map((g) => g.name)) }));
   }
   const nameSet = new Set(glyphs.map((g) => g.name));
   const usingOriginal = !!project.source?.useOriginal;
@@ -125,30 +131,30 @@ export function checkProject(raw: FontProject): BuildReport {
   if (!usingOriginal && marksWithAnchor.length > 0 && basesWithAnchor.length === 0)
     warnings.push(t('لعلامات التشكيل نقاط ارتكاز لكن لا حرف لديه ارتكاز مقابل، فلن يُكتب تموضع التشكيل.'));
   const wideMarks = usingOriginal ? [] : marksWithAnchor.filter((g) => g.advanceWidth !== 0);
-  if (wideMarks.length) warnings.push(t('علامات تشكيل لها عرض غير صفري (قد تأخذ حيزاً في برامج قديمة): {names}.', { names: list(wideMarks.map((g) => g.name)) }));
+  if (wideMarks.length) warnings.push(t('علامات تشكيل لها عرض غير صفري (قد تأخذ حيزاً في برامج قديمة): {names}.', { names: nameList(wideMarks.map((g) => g.name)) }));
   const byCode = new Map<number, string[]>();
   glyphs.forEach((g) => {
     const own = new Set([g.unicode, ...(g.alsoUnicode ?? [])].map(parseUnicode));
     for (const c of own) if (c !== null) byCode.set(c, [...(byCode.get(c) ?? []), g.name]);
   });
   const dupCode = [...byCode.values()].filter((v) => v.length > 1);
-  if (dupCode.length) warnings.push(t('محارف تشترك في رمز يونيكود واحد (يُعتمد أحدها فقط): {names}.', { names: list(dupCode.map((v) => v.join(isRtl() ? ' و ' : ' & '))) }));
+  if (dupCode.length) warnings.push(t('محارف تشترك في رمز يونيكود واحد (يُعتمد أحدها فقط): {names}.', { names: nameList(dupCode.map((v) => v.join(isRtl() ? ' و ' : ' & '))) }));
   const seen = new Set<string>();
   const dupName = new Set<string>();
   glyphs.forEach((g) => (seen.has(g.name) ? dupName.add(g.name) : seen.add(g.name)));
-  if (dupName.size) warnings.push(t('أسماء محارف مكررة: {names}.', { names: list([...dupName]) }));
+  if (dupName.size) warnings.push(t('أسماء محارف مكررة: {names}.', { names: nameList([...dupName]) }));
   const stacked = glyphs.filter((g) =>
     g.contours.some((c) => c.nodes.some((n, i) => {
       const m = c.nodes[(i + 1) % c.nodes.length];
       return c.nodes.length > 2 && m !== n && Math.abs(m.x - n.x) < 0.5 && Math.abs(m.y - n.y) < 0.5;
     }))
   );
-  if (stacked.length) warnings.push(t('نقاط متراكبة فوق بعضها في: {names}.', { names: list(stacked.map((g) => g.name)) }));
+  if (stacked.length) warnings.push(t('نقاط متراكبة فوق بعضها في: {names}.', { names: nameList(stacked.map((g) => g.name)) }));
   if (original) return { errors, warnings };
   warnings.push(...exportAnchorChecks(project), ...joinEdgeChecks(project));
   if (fea.errors.length) warnings.push(t('في قواعد الأوبن تايب التي كتبتها {n} خطأ، وهذه القواعد لن تُكتب في الخط. راجعها في تبويب الكود.', { n: fea.errors.length }));
-  if (feats.gaps.length) warnings.push(t('ميزات ناقصة: {names}.', { names: list(feats.gaps.map((x) => `${readableName(x.glyph)} (${gapText(x)})`)) }));
-  if (feats.mismatches.length) warnings.push(t('شكل المحرف لا يطابق لاحقة اسمه: {names}.', { names: list(feats.mismatches) }));
+  if (feats.gaps.length) warnings.push(t('ميزات ناقصة: {names}.', { names: nameList(feats.gaps.map((x) => `${readableName(x.glyph)} (${gapText(x)})`)) }));
+  if (feats.mismatches.length) warnings.push(t('شكل المحرف لا يطابق لاحقة اسمه: {names}.', { names: nameList(feats.mismatches) }));
   return { errors, warnings };
 }
 
@@ -523,6 +529,7 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
   // تُدمج فوق الجدول القائم (لا تستبدله) فتبقى حقوله الأخرى كالوزن والعرض
   const os2Table = (font.tables as unknown as { os2: Record<string, unknown> }).os2;
   Object.assign(os2Table, os2Overrides(m, info.subfamily, glyphs, project.os2Origin));
+  if (m.lineGap) os2Table.sTypoLineGap = m.lineGap;
 
   // ميزات الأوبن تايب المستخرجة من أسماء المحارف (init وmedi وfina وisol وrlig)
   const sub = font.substitution as unknown as {
@@ -545,10 +552,10 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
   const fastCmap = buildUnicodeCmap(glyphs);
   for (const g of glyphs) (g as unknown as { unicodes: number[] }).unicodes = [];
 
-  const buf = font.toArrayBuffer();
+  const buf = withLineGap(font.toArrayBuffer(), m.lineGap);
   if (source) {
     const raw: Record<string, Uint8Array> = { cmap: fastCmap };
-    for (const t of ['GSUB', 'GPOS', 'GDEF'] as const) if (source.tables[t]) raw[t] = base64ToBytes(source.tables[t]!);
+    for (const t of ['GSUB', 'GPOS', 'GDEF', 'gasp'] as const) if (source.tables[t]) raw[t] = base64ToBytes(source.tables[t]!);
     // الإزاحة التتابعية تُدمج في جدول التموضع الأصلي دون تغيير بحوثه
     const casc = collectPositioning(project, (n) => index.get(n)).cascade;
     if (casc) {
@@ -814,6 +821,8 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
     xHeight: os2?.sxHeight ? Math.round(os2.sxHeight) : Math.round(upm * 0.5),
   };
   metrics.capHeight = Math.min(metrics.capHeight, metrics.ascender);
+  const lineGap = (font.tables as unknown as { hhea?: { lineGap?: number } }).hhea?.lineGap;
+  if (lineGap && lineGap > 0) metrics.lineGap = Math.min(Math.round(lineGap), upm * 4);
   metrics.xHeight = Math.min(metrics.xHeight, metrics.capHeight);
   project.metrics = metrics;
   if (typeof os2?.usWeightClass === 'number' && typeof os2.fsSelection === 'number') {
@@ -936,21 +945,23 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
       const nm = nameByIndex.get(i);
       slots.push({ id: nm ? idByName.get(nm) ?? null : null, name: og.name ?? `glyph${i}`, advance: Math.round(og.advanceWidth ?? 0) });
     }
-    const tables: { GSUB?: string; GPOS?: string; GDEF?: string } = {};
+    const tables: { GSUB?: string; GPOS?: string; GDEF?: string; gasp?: string } = {};
     for (const t of ['GSUB', 'GPOS', 'GDEF'] as const) {
       const raw = readRawTable(rawBuffer, t);
       // المصدَّر ثابت الوزن: بيانات التغيّر في جداول الخط المتغيّر بلا fvar تُعطب الملف
       if (raw) tables[t] = bytesToBase64((font.tables as unknown as { fvar?: unknown }).fvar ? dropVariationData(t, raw) : raw);
     }
+    const gasp = readRawTable(rawBuffer, 'gasp');
+    if (gasp) tables.gasp = bytesToBase64(gasp);
     if (tables.GSUB || tables.GPOS) {
       project.source = { slots, tables, useOriginal: true };
-      notes.push(t('حُفظت جداول الصياغة الأصلية كما هي (الأشكال السياقية، التشكيل، التقارب) وستُكتب في الخط عند التصدير بلا فقد. يمكنك إيقافها من صفحة «التشكيل ووصل الحروف».'));
+      notes.push(t('حُفظت جداول الصياغة الأصلية كما هي (الأشكال السياقية، التشكيل، التقارب) وستُكتب في الخط عند التصدير بلا فقد. يمكنك إيقافها من صفحة «وصل الحروف والميزات».'));
     }
   }
   const fea = readFontRules(font, nameByIndex, glyphs);
   if (fea.count > 0) {
     project.customFea = fea.text;
-    notes.push(t('استُوردت {n} قاعدة من الخط إلى الكود في صفحة «التشكيل ووصل الحروف».', { n: fea.count }));
+    notes.push(t('استُوردت {n} قاعدة من الخط إلى الكود في صفحة «وصل الحروف والميزات».', { n: fea.count }));
   } else {
     notes.push(t('لم أجد في الخط قواعد تبديل أو دمج قابلة للاستيراد.'));
   }
@@ -1010,7 +1021,11 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
       if (project.source && classLabels.length) project.source.markClasses = classLabels;
       if (kerning.length) notes.push(t('استُوردت {n} قاعدة مسافة بين أزواج المحارف.', { n: kerning.length }));
       if (anchored) notes.push(t('استُوردت {n} نقطة ارتكاز لتموضع التشكيل.', { n: anchored }));
-      if (g.skipped) notes.push(t('بعض قواعد المسافات مكتوبة بصيغة الفئات ولا تُستورد بعد.'));
+      if (g.skipped) notes.push(
+        project.source
+          ? t('قواعد المسافات المكتوبة بصيغة الفئات محفوظة وستبقى في الخط المصدَّر. لا تظهر في قائمة الأزواج، وتظهر قيمتها حين تختار الحرفين في «المسافات».')
+          : t('بعض قواعد المسافات مكتوبة بصيغة الفئات ولا تُستورد بعد.')
+      );
     }
     if (!g || (g.pairs.length === 0 && g.markLookups.length === 0)) {
       notes.push(t('قواعد المواضع في الخط الأصلي بصيغة غير مدعومة للاستيراد، فلم تُستورد.'));

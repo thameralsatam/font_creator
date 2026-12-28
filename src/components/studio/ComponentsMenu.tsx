@@ -84,12 +84,18 @@ type SetComponents = (fn: (all: GlyphComponent[]) => GlyphComponent[], patch?: P
 export const ComponentsMenu: React.FC<{ project: FontProject; glyph: Glyph; setComponents: SetComponents }> = ({ project, glyph, setComponents }) => {
   const [filter, setFilter] = useState('');
   const comps = glyph.components ?? [];
+  // المكوّن الأول هو الجسم: نقاط ارتكاز المحرف الخاصة تتحرك معه
+  const follow = (dx: number, dy: number) => (glyph.anchors.length ? { anchors: glyph.anchors.map((a) => ({ ...a, x: a.x + dx, y: a.y + dy })) } : undefined);
   const byId = new Map(project.glyphs.map((g) => [g.id, g]));
-  const patch = (id: string, change: (c: GlyphComponent) => GlyphComponent, key?: string) =>
-    setComponents((all) => all.map((c) => (c.id === id ? change(c) : c)), undefined, key);
+  const patch = (id: string, change: (c: GlyphComponent) => GlyphComponent, key?: string) => {
+    const old = comps[0];
+    const next = old && old.id === id ? change(old) : undefined;
+    setComponents((all) => all.map((c) => (c.id === id ? change(c) : c)), next && follow(next.dx - old.dx, next.dy - old.dy), key);
+  };
   const nudge = (c: GlyphComponent, dx: number, dy: number, big: boolean) => {
     const k = big ? 5 : 1;
-    setComponents((all) => moveComponent({ ...glyph, components: all }, c.id, dx * STEP * k, dy * STEP * k).components ?? all, undefined, 'comp-nudge-' + c.id);
+    const moved = c.id === comps[0]?.id ? follow(dx * STEP * k, dy * STEP * k) : undefined;
+    setComponents((all) => moveComponent({ ...glyph, components: all }, c.id, dx * STEP * k, dy * STEP * k).components ?? all, moved, 'comp-nudge-' + c.id);
   };
   const detach = (c: GlyphComponent) => {
     const d = detachOne(project, glyph, c.id);

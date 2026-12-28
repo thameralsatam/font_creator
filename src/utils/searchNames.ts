@@ -1,3 +1,4 @@
+import { isRtl, t } from '../i18n';
 import { readableName } from './needs';
 
 /* الاسم العربي للمحرف كما يكتبه المستخدم في البحث («كسرة»، «ب أول»). */
@@ -8,3 +9,11 @@ const MARKS: Record<string, string> = {
 
 export const arabicName = (g: { name: string; unicode: string }): string =>
   MARKS[g.unicode.replace(/^U\+/i, '').toUpperCase()] ?? readableName(g.name);
+
+/** قائمة أسماء في التنبيهات: بالعربي حين تكون الواجهة عربية، وحتى ثلاثين اسماً. */
+export const shownName = (name: string): string => (isRtl() ? readableName(name) : name);
+export const nameList = (names: string[]): string => {
+  const sep = isRtl() ? '، ' : ', ';
+  const shown = names.slice(0, 30).map(shownName).join(sep);
+  return names.length <= 30 ? shown : t('{names} و{n} أخرى', { names: shown, n: names.length - 30 });
+};

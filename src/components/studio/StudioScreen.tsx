@@ -29,6 +29,7 @@ import {
   MousePointer2,
   MoveHorizontal,
   Pencil,
+  Scissors,
   Spline,
   Eye,
   Anchor,
@@ -52,6 +53,7 @@ import { boundsOf, GRID_SIZES } from '../../utils/pathEdit';
 import { defaultAnchorPos, type InkBox } from '../../utils/anchorDefaults';
 import { downloadTextFile } from '../../utils/download';
 import { glyphToSvg, svgToGlyph } from '../../utils/svgGlyph';
+import { arabicName } from '../../utils/searchNames';
 import { inheritedAnchors, resolveAll, resolveGlyph } from '../../utils/composites';
 import { FORM_LABEL } from '../../utils/labels';
 import { Button } from '../ui/Button';
@@ -257,6 +259,11 @@ const StudioInner: React.FC<StudioScreenProps> = ({
     return [...new Set(all.flatMap((slot) => (slot.forms ? slot.forms.map((f) => f.glyph) : [slot.glyph])).filter((g): g is Glyph => !!g))];
   }, [viewGlyphs]);
   const glyphIndex = ordered.findIndex((g) => g.id === glyph.id);
+  const [find, setFind] = useState('');
+  const found = useMemo(() => {
+    const q = find.trim().toLowerCase();
+    return q ? ordered.filter((g) => g.name.toLowerCase().includes(q) || g.char === q || arabicName(g).includes(q)) : ordered;
+  }, [ordered, find]);
   const lockedContours = useMemo(
     () => (glyph.components?.length ? resolveGlyph(project, { ...glyph, contours: [] }).contours : undefined),
     [project.glyphs, glyph.components]
@@ -385,7 +392,10 @@ const StudioInner: React.FC<StudioScreenProps> = ({
                   ))}
                 </div>
               )}
-              <VirtualGrid items={ordered} columns={4} rowHeight={74} focusIndex={glyphIndex} className="max-h-[55vh] p-1">
+              <div className="p-1">
+                <input className="field w-full" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('ابحث بالاسم أو الحرف')} aria-label={t('ابحث بالاسم أو الحرف')} />
+              </div>
+              <VirtualGrid items={found} columns={4} rowHeight={74} focusIndex={find.trim() ? -1 : glyphIndex} className="max-h-[55vh] p-1">
                 {(g) => (
                   <button
                     key={g.id}
@@ -451,11 +461,12 @@ const StudioInner: React.FC<StudioScreenProps> = ({
               <Icon className={icon} />
             </Button>
           ))}
-          <Dropdown label={t('أشكال')} iconOnly icon={editor.tool === 'ellipse' ? <Circle className={icon} /> : <Square className={icon} />} active={editor.tool === 'rect' || editor.tool === 'ellipse'} width={300} placement="top">
+          <Dropdown label={t('أشكال')} iconOnly icon={editor.tool === 'ellipse' ? <Circle className={icon} /> : editor.tool === 'free' ? <Pencil className={icon} /> : <Square className={icon} />} active={editor.tool === 'rect' || editor.tool === 'ellipse' || editor.tool === 'free'} width={300} placement="top">
             {(close) => (
               <>
                 <MenuItem label={t('مستطيل')} icon={<Square className={icon} />} hint="U" active={editor.tool === 'rect'} onClick={() => { editor.setTool('rect'); close(); }} />
                 <MenuItem label={t('بيضوي')} icon={<Circle className={icon} />} hint="U" active={editor.tool === 'ellipse'} onClick={() => { editor.setTool('ellipse'); close(); }} />
+                <MenuItem label={t('رسم حر')} icon={<Pencil className={icon} />} active={editor.tool === 'free'} onClick={() => { editor.setTool('free'); close(); }} />
               </>
             )}
           </Dropdown>
@@ -471,7 +482,7 @@ const StudioInner: React.FC<StudioScreenProps> = ({
               )}
             </Dropdown>
           </div>
-          <Dropdown label={t('تحرير')} iconOnly icon={<Pencil className={icon} />} width={300} placement="top">
+          <Dropdown label={t('تحرير')} iconOnly icon={<Scissors className={icon} />} width={300} placement="top">
           {(close) => {
             const go = (fn: () => void) => () => {
               fn();

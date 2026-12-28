@@ -8,6 +8,7 @@ import { resolveAll, resolveGlyph } from '../utils/composites';
 import { glyphFillPath } from '../utils/pathGeometry';
 import { shapeLine } from '../utils/shapeLine';
 import { needsOf } from '../utils/needs';
+import { base64ToBytes, classKernValue } from '../utils/gpos';
 import { expandKerning, similarLetters } from '../utils/kernGroups';
 import { uid } from '../utils/fontLogic';
 import { Button } from './ui/Button';
@@ -72,6 +73,15 @@ export const SpacingView: React.FC<{
   // قيمة ورثها هذا الزوج من زوج مشابه
   const inherited = !own && glyph && next ? expandKerning(kerning, glyphs).find((k) => k.left === glyph.name && k.right === next.glyph.name) : undefined;
   const pair = own ?? inherited;
+  // قيمة الفئات من الخط الأصلي: تبقى في الملف، وما يُضبط هنا يُضاف فوقها
+  const classValue = useMemo(() => {
+    const src = project.source;
+    if (!src?.useOriginal || !src.tables.GPOS || !glyph || !next) return 0;
+    const gid = (id: string) => src.slots.findIndex((s) => s.id === id);
+    const a = gid(glyph.id);
+    const b = gid(next.glyph.id);
+    return a < 0 || b < 0 ? 0 : classKernValue(base64ToBytes(src.tables.GPOS), a, b);
+  }, [project.source, glyph?.id, next?.glyph.id]);
 
   const setSide = (fn: typeof setLsb, value: number) => {
     if (!source) return;
@@ -200,6 +210,7 @@ export const SpacingView: React.FC<{
               </span>
             </h2>
             <Stepper label={t('المسافة')} value={pair?.value ?? 0} onChange={setKern} />
+            {classValue !== 0 && <p className="text-xs text-ink-soft">{t('من الخط الأصلي: {n}. ما تضبطه هنا يُضاف فوقها.', { n: classValue })}</p>}
             {inherited && <p className="text-xs text-ink-soft">{t('قيمة موروثة من زوج مشابه، وتعديلها يخصّ هذين فقط.')}</p>}
             {similar('similarLeft', glyph)}
             {similar('similarRight', next.glyph)}

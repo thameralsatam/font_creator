@@ -1,15 +1,13 @@
+import { nameList } from './searchNames';
 import type { FontProject, Glyph } from '../types/font';
 import { flattenForExport } from './composites';
 import { getGlyphBounds } from './pathGeometry';
-import { isRtl, t } from '../i18n';
+import { t } from '../i18n';
 
 /**
  * فحوص ما قبل التصدير لما يصل إلى الملف بصمت: العلامات التي لن تتموضع، والتشكيل المتراكب،
  * وأشكال الحروف المتصلة التي لا تبلغ حافة العرض. تُرجع تنبيهات لا أخطاء.
  */
-const SEP = () => (isRtl() ? '، ' : ', ');
-const list = (names: string[]) =>
-  names.length <= 4 ? names.join(SEP()) : t('{names} و{n} أخرى', { names: names.slice(0, 4).join(SEP()), n: names.length - 4 });
 
 const has = (g: Glyph, ...names: string[]) => g.anchors.some((a) => names.includes(a.name));
 const isMark = (g: Glyph) => g.category === 'diacritic';
@@ -25,7 +23,7 @@ export function exportAnchorChecks(raw: FontProject): string[] {
   const marks = glyphs.filter(isMark);
 
   const noAnchor = marks.filter((g) => !has(g, 'top', 'bottom'));
-  if (noAnchor.length) out.push(t('علامات تشكيل بلا نقطة ارتكاز، فلن تتموضع على الحروف: {names}.', { names: list(noAnchor.map((g) => g.name)) }));
+  if (noAnchor.length) out.push(t('علامات تشكيل بلا نقطة ارتكاز، فلن تتموضع على الحروف: {names}.', { names: nameList(noAnchor.map((g) => g.name)) }));
 
   // لكل جهة: حروف بلا الارتكاز المقابل لعلامات تلك الجهة
   const sides = [
@@ -37,12 +35,12 @@ export function exportAnchorChecks(raw: FontProject): string[] {
     if (ofSide.length === 0) continue;
     const missing = glyphs.filter((g) => isLetter(g) && g.contours.length > 0 && !has(g, side.attach));
     if (missing.length)
-      out.push(t('حروف بلا نقطة ارتكاز «{side}» تقابل علامات التشكيل، فلن تستقر عليها: {names}.', { side: side.label, names: list(missing.map((g) => g.name)) }));
+      out.push(t('حروف بلا نقطة ارتكاز «{side}» تقابل علامات التشكيل، فلن تستقر عليها: {names}.', { side: side.label, names: nameList(missing.map((g) => g.name)) }));
     if (ofSide.length >= 2 && !ofSide.some((g) => has(g, side.stack)))
       out.push(
         t('علامات تشكيل من جهة «{side}» لا تملك أي منها نقطة «{side} العلامة»، فستتراكب فوق بعضها إذا اجتمعت (كالشدة والفتحة): {names}.', {
           side: side.label,
-          names: list(ofSide.map((g) => g.name)),
+          names: nameList(ofSide.map((g) => g.name)),
         })
       );
   }
@@ -62,5 +60,5 @@ export function joinEdgeChecks(raw: FontProject): string[] {
     const joinsRight = g.form === 'final' || g.form === 'medial';
     if ((joinsLeft && b.xMin > EDGE_TOLERANCE) || (joinsRight && b.xMax < g.advanceWidth - EDGE_TOLERANCE)) bad.push(g.name);
   }
-  return bad.length ? [t('أشكال متصلة لا يصل رسمها إلى حافة العرض فيظهر فراغ عند الاتصال بالحرف المجاور: {names}.', { names: list(bad) })] : [];
+  return bad.length ? [t('أشكال متصلة لا يصل رسمها إلى حافة العرض فيظهر فراغ عند الاتصال بالحرف المجاور: {names}.', { names: nameList(bad) })] : [];
 }

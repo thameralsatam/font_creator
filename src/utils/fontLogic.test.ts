@@ -11,7 +11,7 @@ test('uid never repeats', () => {
 test('createProject builds a clean empty project', () => {
   const p = createProject('  خط رقيم ', '', ' وصف ');
   assert.equal(p.name, 'خط رقيم');
-  assert.equal(p.designer, 'المصمم');
+  assert.equal(p.designer, '');
   assert.equal(p.description, 'وصف');
   assert.equal(p.glyphs.length, 0);
   assert.equal(p.metrics.upm, 1000);

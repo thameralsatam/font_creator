@@ -216,5 +216,14 @@ const d: Dict = {
   'الحرف السابق': 'Vorheriges Zeichen',
   'الحرف التالي': 'Nächstes Zeichen',
   'نوع النقطة': 'Punkttyp',
+  'الحركات لا تُضبط من هنا: موضعها نقاط الارتكاز، تضيفها من «فحص الخط» أو من المحرر.': 'Vokalzeichen werden nicht hier eingestellt: ihre Position bestimmen die Ankerpunkte, die du in der „Schriftprüfung“ oder im Editor setzt.',
+  'هذا الحقل مطلوب.': 'Dieses Feld ist erforderlich.',
+  'من الخط الأصلي: {n}. ما تضبطه هنا يُضاف فوقها.': 'Aus der Originalschrift: {n}. Dein Wert kommt zusätzlich dazu.',
+  'رسم حر': 'Freihand',
+  'الالتصاق بالشبكة شغّال. تستطيع إيقافه من قائمة العرض.': 'Das Einrasten am Raster ist aktiv. Du kannst es im Menü „Ansicht“ ausschalten.',
+  'العرض خارج المسموح، فضُبط على {n}.': 'Breite außerhalb des erlaubten Bereichs, auf {n} gesetzt.',
+  'قواعد المسافات المكتوبة بصيغة الفئات محفوظة وستبقى في الخط المصدَّر. لا تظهر في قائمة الأزواج، وتظهر قيمتها حين تختار الحرفين في «المسافات».': 'Klassenbasierte Kerning-Regeln bleiben erhalten und stehen in der exportierten Schrift. Sie erscheinen nicht in der Paarliste; ihr Wert wird angezeigt, wenn du die beiden Zeichen unter „Abstände“ auswählst.',
+  'أجزاء للمكوّنات (نقطة وسن)': 'Bauteile für Komponenten (Punkt und Zacke)',
+  'نقطة مرسومة وخانة سنّ فارغة، ترسمهما مرة وتضيفهما مكوّناً في الحروف.': 'Ein fertiger Punkt und ein leeres Feld für die Zacke: einmal zeichnen und als Komponente in Buchstaben einsetzen.',
 };
 export default d;

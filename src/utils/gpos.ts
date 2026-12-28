@@ -690,6 +690,55 @@ function readKernLookups(table: Uint8Array): KernLookupInfo[] | null {
   }
 }
 
+/** قيمة زوج مكتوبة بصيغة الفئات (PairPos 2) في بحوث kern الأصلية، للعرض فقط. */
+export function classKernValue(table: Uint8Array, first: number, second: number): number {
+  try {
+    const dv = new DataView(table.buffer, table.byteOffset, table.byteLength);
+    const ll = dv.getUint16(8);
+    let total = 0;
+    const covers = (o: number, gid: number) => {
+      const fmt = dv.getUint16(o);
+      const n = dv.getUint16(o + 2);
+      for (let i = 0; i < n; i++) {
+        if (fmt === 1 ? dv.getUint16(o + 4 + 2 * i) === gid : dv.getUint16(o + 4 + 6 * i) <= gid && gid <= dv.getUint16(o + 6 + 6 * i)) return true;
+      }
+      return false;
+    };
+    const bits = (v: number) => v.toString(2).split('1').length - 1;
+    const fl = dv.getUint16(6);
+    const kern = new Set<number>();
+    for (let i = 0; i < dv.getUint16(fl); i++) {
+      const r = fl + 2 + 6 * i;
+      if (dv.getUint32(r) !== 0x6b65726e) continue; // 'kern'
+      const ft = fl + dv.getUint16(r + 4);
+      for (let j = 0; j < dv.getUint16(ft + 2); j++) kern.add(dv.getUint16(ft + 4 + 2 * j));
+    }
+    for (const li of kern) {
+      const lo = ll + dv.getUint16(ll + 2 + 2 * li);
+      for (let si = 0; si < dv.getUint16(lo + 4); si++) {
+        let so = lo + dv.getUint16(lo + 6 + 2 * si);
+        let type = dv.getUint16(lo);
+        if (type === 9) {
+          type = dv.getUint16(so + 2);
+          so += dv.getUint32(so + 4);
+        }
+        if (type !== 2 || !covers(so + dv.getUint16(so + 2), first)) continue;
+        // أول جدول فرعي يغطي الزوج هو المعتمد في البحث
+        if (dv.getUint16(so) !== 2) continue;
+        const vf1 = dv.getUint16(so + 4);
+        const c1 = readClassDef(dv, so + dv.getUint16(so + 8)).get(first) ?? 0;
+        const c2 = readClassDef(dv, so + dv.getUint16(so + 10)).get(second) ?? 0;
+        const size = 2 * (bits(vf1) + bits(dv.getUint16(so + 6)));
+        if (vf1 & 4) total += dv.getInt16(so + 16 + (c1 * dv.getUint16(so + 14) + c2) * size + 2 * bits(vf1 & 3));
+        break;
+      }
+    }
+    return total;
+  } catch {
+    return 0;
+  }
+}
+
 /** عدد مجموعات تصفية العلامات في GDEF (0 إن لم توجد). */
 function markSetCount(gdef: Uint8Array | null | undefined): number {
   try {
