@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FontProject, Glyph } from '../types/font';
 import { addMarkAnchors } from './autoAnchors';
-import { buildFontBuffer } from './fontBuild';
+import { buildFontBuffer, importFontBuffer } from './fontBuild';
+import { dropVariationData } from './gpos';
 import { SKIP_PY, shape, writeTemp } from './fontCompare';
 import { resolveGlyph } from './composites';
 import { createProject } from './fontLogic';
@@ -48,4 +49,21 @@ test('«لَا» تبقى رابطة، والمسافة موجودة في الم
   assert.equal(marked.length, 2);
   assert.ok(marked.some((x) => x[0] === plain[0][0]), 'الرابطة نفسها');
   assert.notEqual(space[0][0], 0);
+});
+
+test('إسقاط بيانات التغيّر من GDEF 1.3 وGPOS 1.1', () => {
+  const gdef = new Uint8Array(20).fill(7);
+  gdef.set([0, 1, 0, 3]);
+  const out = dropVariationData('GDEF', gdef);
+  assert.deepEqual([...out.slice(0, 4), ...out.slice(14, 18)], [0, 1, 0, 2, 0, 0, 0, 0]);
+  const gpos = new Uint8Array(16).fill(7);
+  gpos.set([0, 1, 0, 1]);
+  assert.deepEqual([...dropVariationData('GPOS', gpos).slice(3, 4), ...dropVariationData('GPOS', gpos).slice(10, 14)], [0, 0, 0, 0, 0]);
+});
+
+test('محرف أعرض من ضعف المربع يُستورد بعرضه كاملاً', async () => {
+  const p = project();
+  const wide = g('wide', 'x', 'U+0078', 'symbol', 'isolated', { advanceWidth: 9000, contours: [{ id: 'w', closed: true, nodes: [[0, 0], [8900, 0], [8900, 400]].map(([x, y], i) => ({ id: `w${i}`, x, y, type: 'corner' })) } as never] });
+  const back = await importFontBuffer(await buildFontBuffer({ ...p, glyphs: [wide] }), 'w.otf');
+  assert.equal(back.project.glyphs.find((x) => x.unicode === 'U+0078')?.advanceWidth, 9000);
 });

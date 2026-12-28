@@ -180,14 +180,14 @@ test('تجاوز عدد المحارف الأقصى يرفض الاستيراد 
 });
 
 test('محرف واحد يتجاوز حد النقاط يرفض الخط كاملاً بلا مشروع ناقص', async () => {
-  const src = syntheticFont(50, (i, p) => (i === 7 ? boxPath(600, 700, 2000 / 4 + 10) : p));
+  const src = syntheticFont(50, (i, p) => (i === 7 ? boxPath(600, 700, 20000 / 4 + 10) : p));
   await assert.rejects(() => importFontBuffer(src, 'x.otf'), (e: Error) => e.message.includes('رُفض الاستيراد كاملاً') && e.message.includes('g7'));
 });
 
 test('محرف بإحداثيات خارج المدى يرفض الخط كاملاً', async () => {
   const src = syntheticFont(20, (i, p) => {
     if (i !== 3) return p;
-    const q = new ot.Path(); q.moveTo(-5000, 0); q.lineTo(100, 0); q.lineTo(100, 100); q.close(); return q;
+    const q = new ot.Path(); q.moveTo(-20000, 0); q.lineTo(100, 0); q.lineTo(100, 100); q.close(); return q;
   });
   await assert.rejects(() => importFontBuffer(src, 'x.otf'), (e: Error) => e.message.includes('رُفض الاستيراد كاملاً') && e.message.includes('g3'));
 });

@@ -17,7 +17,7 @@ import { presentationForm } from './arabicForms';
 import { projectRules } from './feaParse';
 import { exportAnchorChecks, joinEdgeChecks } from './exportChecks';
 import { infoOf, parseVersion, resolveInfo, safePsName, styleOf } from './fontInfo';
-import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, ignoreMarksInLigatures, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeCursiveIntoGpos, mergeGdefClasses, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
+import { type Anchor, type ReadMarkLookup, base64ToBytes, buildGdef, buildGpos, ignoreMarksInLigatures, dropVariationData, bytesToBase64, collectPositioning, injectTables, kerningDeltas, mergeCascadeIntoGpos, mergeCursiveIntoGpos, mergeGdefClasses, mergeKerningIntoGpos, mergeMarkBasesIntoGpos, mergeRulesIntoGsub, readGpos, readGposTable, readRawTable } from './gpos';
 import { coordRange, fixDirections, wrongDirectionCount } from './pathEdit';
 import { isRtl, t } from '../i18n';
 
@@ -38,7 +38,8 @@ async function loadOpenType(): Promise<OT> {
  * معقدة (شعارات ورموز). إن تجاوز أي محرف حداً من هذه رُفض الاستيراد كاملاً ولا يُنشأ مشروع ناقص.
  * حجم الملف نفسه محدود بـ 8 ميغابايت عند الاستيراد، وهذا ما يضبط الذاكرة والتخزين فعلياً.
  */
-export const IMPORT_LIMITS = { maxGlyphs: 20000, maxNodes: 2000, maxContours: 128, rangeFactor: 2 } as const;
+// حدود ضد الملفات المعطوبة فقط: خطوط حقيقية فيها محرف بعرض 12 ضعف المربع (البسملة)
+export const IMPORT_LIMITS = { maxGlyphs: 20000, maxNodes: 20000, maxContours: 1000, rangeFactor: 16 } as const;
 
 /* ============================================================
    فحص المشروع قبل التصدير
@@ -788,6 +789,7 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
     const v = names[key];
     return v ? v.en ?? v.ar ?? Object.values(v)[0] : undefined;
   };
+  if ((font.tables as unknown as { fvar?: unknown }).fvar) notes.push(t('هذا خط متغيّر الأوزان: استُورد الوزن الافتراضي وحده، والملف المصدَّر يكون بوزن ثابت.'));
   const familyName = pick('fontFamily') || fileName.replace(/\.[^.]+$/, '') || t('خط مستورد');
   const project = createProject(familyName, pick('designer') ?? '', pick('description') ?? '');
   project.version = parseVersion(pick('version'));
@@ -905,7 +907,7 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
         const sfx = splitName(name).suffix;
         return sfx ? FORM_OF[sfx] : cp !== null ? presentationForm(cp) ?? 'isolated' : 'isolated';
       })(),
-      advanceWidth: Math.min(Math.max(0, Math.round(g.advanceWidth ?? 0)), upm * 2),
+      advanceWidth: Math.min(Math.max(0, Math.round(g.advanceWidth ?? 0)), upm * IMPORT_LIMITS.rangeFactor),
     });
     glyphs.push({ ...glyph, contours, ...(also.length ? { alsoUnicode: also.map((u) => `U+${u.toString(16).toUpperCase().padStart(4, '0')}`) } : {}) });
   }
@@ -937,7 +939,8 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
     const tables: { GSUB?: string; GPOS?: string; GDEF?: string } = {};
     for (const t of ['GSUB', 'GPOS', 'GDEF'] as const) {
       const raw = readRawTable(rawBuffer, t);
-      if (raw) tables[t] = bytesToBase64(raw);
+      // المصدَّر ثابت الوزن: بيانات التغيّر في جداول الخط المتغيّر بلا fvar تُعطب الملف
+      if (raw) tables[t] = bytesToBase64((font.tables as unknown as { fvar?: unknown }).fvar ? dropVariationData(t, raw) : raw);
     }
     if (tables.GSUB || tables.GPOS) {
       project.source = { slots, tables, useOriginal: true };

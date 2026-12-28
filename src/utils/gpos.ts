@@ -865,6 +865,16 @@ export function mergeRulesIntoGsub(orig: Uint8Array, add: GsubAdditions): Uint8A
   );
 }
 
+/** يُسقط مؤشرات التغيّر: ItemVariationStore في GDEF 1.3 وFeatureVariations في GSUB/GPOS 1.1. */
+export function dropVariationData(tag: 'GSUB' | 'GPOS' | 'GDEF', table: Uint8Array): Uint8Array {
+  const [varMinor, plainMinor, offset] = tag === 'GDEF' ? [3, 2, 14] : [1, 0, 10];
+  if (table.length < offset + 4 || table[3] !== varMinor) return table;
+  const out = table.slice();
+  out[3] = plainMinor;
+  out.fill(0, offset, offset + 4);
+  return out;
+}
+
 /** يضع IgnoreMarks على بحوث الدمج (نوع 4) في GSUB الذي بنته المكتبة، فلا يفك التشكيلُ الرابطة. */
 export function ignoreMarksInLigatures(gsub: Uint8Array): Uint8Array {
   const out = gsub.slice();
