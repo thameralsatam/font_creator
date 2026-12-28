@@ -1,3 +1,4 @@
+import { uncoverAnchors } from './autoAnchors';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FontProject, Glyph } from '../types/font';
@@ -73,4 +74,20 @@ test('تغيير حجم المربع يكبّر الرسم والمقاييس غ
   const p = project();
   const out = scaleUpm(p, { ...p.metrics, upm: 2000, capHeight: 1500 });
   assert.deepEqual([out.metrics.ascender, out.metrics.capHeight, out.glyphs[0].advanceWidth, out.glyphs[0].contours[0].nodes[2].x, out.glyphs[6].components![0].dy], [1600, 1500, 1000, 900, -1600]);
+});
+
+test('a dot added over the inherited anchor gives the composite its own raised anchor', () => {
+  const sq = (id: string, y: number) => ({
+    id,
+    closed: true,
+    nodes: [[100, y], [300, y], [300, y + 100], [100, y + 100]].map(([x, ny], i) => ({ id: `${id}${i}`, x, y: ny, handleIn: null, handleOut: null, kind: 'corner' as const })),
+  });
+  const g = (id: string, category: string, extra: object) => ({ id, name: id, unicode: '', char: 'ب', category, form: 'isolated', advanceWidth: 400, contours: [], anchors: [], ...extra });
+  const base = g('b', 'letter', { contours: [sq('c', 0)], anchors: [{ id: 'a', name: 'top', x: 200, y: 140 }] });
+  const dot = g('d', 'symbol', { char: '•', contours: [sq('e', 0)] });
+  const both = g('x', 'letter', { components: [{ id: 'p', ref: 'b', dx: 0, dy: 0 }, { id: 'q', ref: 'd', dx: 0, dy: 200 }] });
+  const project = { metrics: { upm: 1000, ascender: 800, capHeight: 700, xHeight: 500, descender: -200 }, glyphs: [base, dot, both] };
+  const fresh = uncoverAnchors(project as never, both as never);
+  assert.equal(fresh.length, 1);
+  assert.ok(fresh[0].y > 300, String(fresh[0].y));
 });

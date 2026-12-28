@@ -224,6 +224,6 @@ const d: Dict = {
   'العرض خارج المسموح، فضُبط على {n}.': 'Breite außerhalb des erlaubten Bereichs, auf {n} gesetzt.',
   'قواعد المسافات المكتوبة بصيغة الفئات محفوظة وستبقى في الخط المصدَّر. لا تظهر في قائمة الأزواج، وتظهر قيمتها حين تختار الحرفين في «المسافات».': 'Klassenbasierte Kerning-Regeln bleiben erhalten und stehen in der exportierten Schrift. Sie erscheinen nicht in der Paarliste; ihr Wert wird angezeigt, wenn du die beiden Zeichen unter „Abstände“ auswählst.',
   'أجزاء للمكوّنات (نقطة وسن)': 'Bauteile für Komponenten (Punkt und Zacke)',
-  'نقطة مرسومة وخانة سنّ فارغة، ترسمهما مرة وتضيفهما مكوّناً في الحروف.': 'Ein fertiger Punkt und ein leeres Feld für die Zacke: einmal zeichnen und als Komponente in Buchstaben einsetzen.',
+  'نقطة وسنّ مرسومان، تعدّلهما على ذوقك وتضيفهما مكوّناً في الحروف.': 'Ein fertiger Punkt und eine fertige Zacke: nach Belieben anpassen und als Komponente in Buchstaben einsetzen.',
 };
 export default d;

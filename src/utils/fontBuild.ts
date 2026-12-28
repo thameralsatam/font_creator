@@ -555,7 +555,7 @@ export async function buildFontBuffer(raw: FontProject, notes?: BuildNotes): Pro
   const buf = withLineGap(font.toArrayBuffer(), m.lineGap);
   if (source) {
     const raw: Record<string, Uint8Array> = { cmap: fastCmap };
-    for (const t of ['GSUB', 'GPOS', 'GDEF', 'gasp'] as const) if (source.tables[t]) raw[t] = base64ToBytes(source.tables[t]!);
+    for (const t of ['GSUB', 'GPOS', 'GDEF', 'gasp', 'JSTF', 'Silt'] as const) if (source.tables[t]) raw[t] = base64ToBytes(source.tables[t]!);
     // الإزاحة التتابعية تُدمج في جدول التموضع الأصلي دون تغيير بحوثه
     const casc = collectPositioning(project, (n) => index.get(n)).cascade;
     if (casc) {
@@ -945,14 +945,16 @@ export function fontToProject(font: OpenType.Font, fileName: string, rawBuffer?:
       const nm = nameByIndex.get(i);
       slots.push({ id: nm ? idByName.get(nm) ?? null : null, name: og.name ?? `glyph${i}`, advance: Math.round(og.advanceWidth ?? 0) });
     }
-    const tables: { GSUB?: string; GPOS?: string; GDEF?: string; gasp?: string } = {};
+    const tables: { GSUB?: string; GPOS?: string; GDEF?: string; gasp?: string; JSTF?: string; Silt?: string } = {};
     for (const t of ['GSUB', 'GPOS', 'GDEF'] as const) {
       const raw = readRawTable(rawBuffer, t);
       // المصدَّر ثابت الوزن: بيانات التغيّر في جداول الخط المتغيّر بلا fvar تُعطب الملف
       if (raw) tables[t] = bytesToBase64((font.tables as unknown as { fvar?: unknown }).fvar ? dropVariationData(t, raw) : raw);
     }
-    const gasp = readRawTable(rawBuffer, 'gasp');
-    if (gasp) tables.gasp = bytesToBase64(gasp);
+    for (const tag of ['gasp', 'JSTF', 'Silt'] as const) {
+      const raw = readRawTable(rawBuffer, tag);
+      if (raw) tables[tag] = bytesToBase64(raw);
+    }
     if (tables.GSUB || tables.GPOS) {
       project.source = { slots, tables, useOriginal: true };
       notes.push(t('حُفظت جداول الصياغة الأصلية كما هي (الأشكال السياقية، التشكيل، التقارب) وستُكتب في الخط عند التصدير بلا فقد. يمكنك إيقافها من صفحة «وصل الحروف والميزات».'));

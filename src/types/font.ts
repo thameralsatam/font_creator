@@ -203,7 +203,7 @@ export interface CascadeRule {
 export interface SourceLayout {
   slots: Array<{ id: string | null; name: string; advance: number }>;
   /** جداول خام مرمّزة base64 (GSUB وGPOS وGDEF). */
-  tables: { GSUB?: string; GPOS?: string; GDEF?: string; gasp?: string };
+  tables: { GSUB?: string; GPOS?: string; GDEF?: string; gasp?: string; JSTF?: string; Silt?: string };
   useOriginal: boolean;
   /** اسم نقطة الارتكاز لكل فئة علامات في كل جدول علامة-قاعدة أصلي (top وbottom أو markN) بترتيب الجدول الأصلي. */
   markClasses?: string[][];
