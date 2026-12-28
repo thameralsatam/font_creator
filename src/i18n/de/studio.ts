@@ -143,7 +143,6 @@ const d: Dict = {
   'تحريك المحدد {name} ({step})': 'Auswahl {name} verschieben ({step})',
   'وصل المحرف إلى الحد الأقصى من النقاط ({n}).': 'Die Glyphe hat die maximale Punktzahl erreicht ({n}).',
   'وصل المحرف إلى الحد الأقصى من المسارات ({n}).': 'Die Glyphe hat die maximale Konturzahl erreicht ({n}).',
-  'يلزم ثلاث نقاط على الأقل لإغلاق المسار.': 'Zum Schließen der Kontur sind mindestens drei Punkte nötig.',
   'حدد نقطة أو أكثر أولاً.': 'Wählen Sie mindestens einen Punkt.',
   'التحويل سيُخرج الرسم عن الحدود المسموحة للمحرف.': 'Die Transformation würde die Zeichnung über die erlaubten Grenzen der Glyphe hinausschieben.',
   'لا يوجد رسم في هذا المحرف.': 'Diese Glyphe enthält keine Zeichnung.',

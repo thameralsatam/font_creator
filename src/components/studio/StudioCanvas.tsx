@@ -1,3 +1,4 @@
+import { uid } from '../../utils/fontLogic';
 import React, { useRef } from 'react';
 import { type Under } from '../../utils/markBase';
 import { type AnchorPoint, type Contour, type FontMetrics, type Glyph } from '../../types/font';
@@ -76,7 +77,7 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
 
   /* ---------- خطوط الدليل ونقاط الربط: سحب محلي لا يمر بالتراجع ---------- */
   const guides = glyph.guides ?? [];
-  type Aux = { kind: 'anchor'; id: string };
+  type Aux = { kind: 'anchor'; id: string; adopt?: AnchorPoint };
   const aux = useRef<Aux | null>(null);
 
   // الرسم والالتصاق يستعملان نفس خطوة الشبكة المعروضة
@@ -114,6 +115,13 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
         aux.current = { kind: 'anchor', id: hit.id };
         return true;
       }
+      // الموروثة تُسحب أيضاً: أول حركة تجعلها ارتكازاً خاصاً بالمحرف
+      const inh = inheritedAnchors?.find((a) => Math.hypot(sx(a.x) - px, sy(a.y) - py) <= 12);
+      if (inh) {
+        const id = uid('anchor');
+        aux.current = { kind: 'anchor', id, adopt: { ...inh, id } };
+        return true;
+      }
     }
     return false;
   };
@@ -121,7 +129,8 @@ export const StudioCanvas: React.FC<StudioCanvasProps> = ({
   const moveAux = (info: PointerInfo) => {
     const a = aux.current;
     if (!a) return;
-    onAnchors?.(glyph.anchors.map((n) => (n.id === a.id ? { ...n, x: Math.round(info.world.x), y: Math.round(info.world.y) } : n)));
+    const all = a.adopt && !glyph.anchors.some((n) => n.id === a.id) ? [...glyph.anchors, a.adopt] : glyph.anchors;
+    onAnchors?.(all.map((n) => (n.id === a.id ? { ...n, x: Math.round(info.world.x), y: Math.round(info.world.y) } : n)));
   };
 
   const endAux = () => {

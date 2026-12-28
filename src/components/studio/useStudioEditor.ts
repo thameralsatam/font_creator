@@ -2,7 +2,7 @@ import { roundCorners, removeRedundant } from '../../utils/pathOps';
 import { t } from '../../i18n';
 import { booleanContours, type BoolOp } from '../../utils/pathBool';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { type AnchorPoint, type Contour, type FontMetrics, type Glyph, type GlyphComponent, type Vec } from '../../types/font';
+import { type AnchorPoint, type Contour, type FontMetrics, type Glyph, type GlyphComponent, type PathNode, type Vec } from '../../types/font';
 import {
   LIMITS,
   clampPoint,
@@ -188,7 +188,6 @@ let clipboard: { from: string; contours: Contour[]; components: GlyphComponent[]
 const MSG = {
   maxNodes: t('وصل المحرف إلى الحد الأقصى من النقاط ({n}).', { n: LIMITS.maxNodes }),
   maxContours: t('وصل المحرف إلى الحد الأقصى من المسارات ({n}).', { n: LIMITS.maxContours }),
-  needThree: t('يلزم ثلاث نقاط على الأقل لإغلاق المسار.'),
   needSelection: t('حدد نقطة أو أكثر أولاً.'),
   outOfRange: t('التحويل سيُخرج الرسم عن الحدود المسموحة للمحرف.'),
   noDrawing: t('لا يوجد رسم في هذا المحرف.'),
@@ -563,6 +562,14 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     }
   };
 
+  /**
+   * دائرة إغلاق المسار: لا تعمل قبل ثلاث نقاط، وتضيق في الأشكال الصغيرة كي لا تبتلع النقطة التالية.
+   */
+  const closeRadius = (info: PointerInfo, nodes: PathNode[]) =>
+    nodes.length < 3
+      ? 0
+      : Math.min(hitRadius(info.touch, 10, 18), 0.6 * Math.min(...nodes.slice(1).map((n) => dist(n, nodes[0]))));
+
   const penDown = (info: PointerInfo) => {
     const m = metricsRef.current;
     const pre = work.current;
@@ -576,11 +583,8 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
 
     if (pen) {
       const first = pen.nodes[0];
-      if (dist(info.world, first) <= rEnd) {
-        if (pen.nodes.length < 3) {
-          flash(MSG.needThree);
-          return;
-        }
+      // النقرة على موضع النقطة الأولى تغلق، ولو كان الالتصاق قد أزاحها عن موضع اللمس
+      if (pen.nodes.length >= 3 && (dist(info.world, first) <= closeRadius(info, pen.nodes) || dist(snapped(), first) < 1)) {
         const closed = closeContour(contours, pen.id);
         const fixed = fixDirections(closed);
         const mine = fixed.find((c) => c.id === pen.id);
@@ -725,7 +729,7 @@ export function useStudioEditor({ glyph, metrics, scale, enabled = true, onUpdat
     if (t === 'pen') {
       const pen = penContour();
       const rEnd = hitRadius(info.touch, 10, 18);
-      if (pen && pen.nodes.length >= 3 && dist(info.world, pen.nodes[0]) <= rEnd) {
+      if (pen && pen.nodes.length >= 3 && dist(info.world, pen.nodes[0]) <= closeRadius(info, pen.nodes)) {
         return { kind: 'first', id: pen.nodes[0].id };
       }
       if (!pen) {

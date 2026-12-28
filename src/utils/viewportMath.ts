@@ -30,13 +30,14 @@ export function zoomAt(v: Viewport, px: number, py: number, nextScale: number): 
   return { scale, ox: px - (px - v.ox) * k, oy: py - (py - v.oy) * k };
 }
 
-export function computeFit(w: number, h: number, box: FitBox): Viewport {
+/** top: شريط عائم أعلى اللوحة (بالبكسل) يُترك له مكانه فلا يغطي الرسم. */
+export function computeFit(w: number, h: number, box: FitBox, top = 0): Viewport {
   const bw = Math.max(box.xMax - box.xMin, 1);
   const bh = Math.max(box.yMax - box.yMin, 1);
-  const scale = clampScale(Math.min((w * FIT_FILL) / bw, (h * FIT_FILL) / bh));
+  const scale = clampScale(Math.min((w * FIT_FILL) / bw, (Math.max(h - top, 1) * FIT_FILL) / bh));
   return {
     scale,
     ox: w / 2 - ((box.xMin + box.xMax) / 2) * scale,
-    oy: h / 2 + ((box.yMin + box.yMax) / 2) * scale,
+    oy: top + (h - top) / 2 + ((box.yMin + box.yMax) / 2) * scale,
   };
 }

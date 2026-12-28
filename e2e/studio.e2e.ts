@@ -160,7 +160,10 @@ test('Alt + سحب من نقطة عادية بأداة التحديد يُخرج
   await createProject(p2);
   await addGlyph(p2, 'ب', 'beh', 'U+0628');
   await openGlyph(p2, 'beh');
+  // Alt أثناء الرسم: بلا التصاق، فتقع النقطة تحت المؤشر تماماً مهما كان مقياس اللوحة
+  await p2.keyboard.down('Alt');
   await drawPolygon(p2, [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]);
+  await p2.keyboard.up('Alt');
   await p2.getByRole('button', { name: /^تحديد/ }).click();
   const b2 = (await p2.getByLabel(/^لوحة رسم المحرف/).boundingBox())!;
   const pt = (x: number, y: number) => ({ x: b2.x + b2.width * x, y: b2.y + b2.height * y });
